@@ -8,7 +8,7 @@ Written 2026-11-03 after slide 7 shipped with a 10 pt section tag (nobody measur
 - Write the click story (choreography.md) now, one idea per click. The layout must leave room for what appears later.
 
 ## 1. Frame first
-- Start the slide from the standard frame: copy the section tag, title, rule line, footer and page number from the last signed-off slide (slide 6 today), not from the template. Change only the words. This is what keeps tag 16 pt, title 28 pt and their positions identical on every slide.
+- Start the slide from the standard frame: copy the section tag, title, rule line, footer and page number from the last signed-off slide of this deck. In a new deck with no signed-off slide yet, copy them from the reference content slide of `template.pptx` (SKILL.md, Template). Never from another deck. Change only the words. This is what keeps tag 16 pt, title 28 pt and their positions identical on every slide.
 
 ## 2. Figure first
 - Draw the figure at the largest size the panel allows (format.md "Figure first"), from the sign table (content.md). Native shapes, flat, labels as native equations or 20 pt+ text.
