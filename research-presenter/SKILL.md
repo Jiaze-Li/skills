@@ -16,6 +16,10 @@ Read these before editing a slide:
 - This file — how we build together (workflow, permissions).
 - `generic-reference.md` — optional generic talk material (audience, speaking notes, Q&A). Only when asked; it never overrides the three above.
 
+## Template (`template.pptx`, same folder)
+
+Starting a new deck: copy `template.pptx` to the deck's own folder and work on the copy; never edit the template itself. It was abstracted from Jack's QE3 deck (NUS master, fonts, colours, footer) with all content removed. Five slides: title, outline, section divider, one reference content slide (tag + 28 pt title + 20 pt key sentence + small grey remark), closing. Build new slides from its layouts, not from scratch: "Title Only" and "Title and Content" already carry the standard title position/size and the orange-bar section tag (placeholder), "1_Title Slide" is the title/closing style. Duplicate the content slide per page, delete the slides not needed, and fill the tag with "NN / SECTION". If Jack changes the look of the template, tell him the template file is what to update.
+
 ## Workflow (per slide, one at a time, never fill all slides first)
 
 Jack wants to review results on the slide, not discuss drafts in chat. Do the work in the deck; chat only carries the short report.
