@@ -18,17 +18,18 @@ Exit code 2 means the file is installed but reopening or navigation is unconfirm
 **Doing the edit**
 - python-pptx does not see shapes inside `mc:AlternateContent` (native equations); use lxml or raw XML and write the zip back with every other part unchanged. A deck opened and saved by python-pptx keeps them.
 - New shapes go last in the shape tree (earlier ones hide under later filled boxes).
-- Native equations: use `equation_builder.py` to generate `mc:AlternateContent` (`a14:m` Choice + Fallback) with explicit size/colour. Pass plain Greek letters (`ω`); math-alphanumeric Greek (`𝜔`) can render blank in Mac Cambria Math and the builder rejects it. A bare string is math italic: wrap operators, numbers and word labels (OH, eff, BZ) in `op()`.
-  - Nodes: `r(t)`, `op(t)`, `vec(t)`, `text_run(t)`, `group(*items)`, `sub(base, sub)`, `sup(base, sup)`, `subsup(base, sub, sup)`, `frac(num, den)`, `integral(body, lower=, upper=)`, `summation(body, lower=, upper=)`, `delim(*items, beg="(", end=")")`, `hat(base)`, `bar(base)`, `vec_arrow(base)`; each takes `size_pt=` and `color=`.
+- Native equations: use `equation_builder.py` to generate `mc:AlternateContent` (`a14:m` Choice + Fallback) with explicit size/colour. Pass plain Greek letters (`ω`); math-alphanumeric Greek (`𝜔`) can render blank in Mac Cambria Math and the builder rejects it. A bare string is math italic: wrap operators, numbers and word labels (OH, eff, BZ) in `op()` (upright math) or `text_run()` (normal prose text `m:nor`).
+  - Nodes: `r(t, sty="i")` (`"i"`/`"p"`/`"b"`/`"bi"`), `op(t)`, `vec(t, italic=True)` (`italic=False` for bold upright), `text_run(t)`, `group(*items)`, `sub(base, sub)`, `sup(base, sup)`, `subsup(base, sub, sup)`, `frac(num, den, kind="bar")`, `integral(body, lower=, upper=, lim_loc="subSup")`, `summation(body, lower=, upper=, lim_loc="undOvr")`, `delim(*items, beg="(", end=")", sep=None, grow=True)`, `hat(base)`, `bar(base, pos="top")`, `vec_arrow(base)`; each takes `size_pt=` and 6-hex `color=` (with or without `#`).
+  - `append_equation_to_slide_xml(xml, *lines, x=, y=, cx=, cy=, para_align="ctr", omath_align="center", size_pt=24.0, color="000000", font="Cambria Math", name="Equation", shape_id=None, fallback_text=None)` takes each line as a separate positional argument (`line1, line2` or `*lines`, **not** `[line1, line2]`); `para_align` accepts `l`/`ctr`/`r`/`just` and `omath_align` accepts `left`/`center`/`right`/`centerGroup`. `patch_slide_in_pptx(src, dst, slide_number, mutate)` uses 1-based `slide_number` and requires `dst` not to exist.
   - There is no helper for replacing an existing equation or placing one inside a text paragraph.
   ```python
-  import sys; sys.path.insert(0, "/Users/jack/.claude/skills/research-presenter")
+  import sys; sys.path.insert(0, "/Users/jack/.claude/skills/research-presenter")  # or active skill dir
   import equation_builder as eb
-  line = [eb.subsup("E", "y", eb.group(eb.op("3"), "ω")), eb.op(" ∝ "),
-          eb.integral(eb.sub("Ω", eb.group("n", eb.op(","), "c"), color="E97132"), lower=eb.op("BZ"))]
+  line1 = [eb.subsup("E", "y", eb.group(eb.op("3"), "ω")), eb.op(" ∝ "),
+           eb.integral(eb.sub("Ω", eb.group("n", eb.op(","), "c"), color="E97132"), lower=eb.op("BZ"))]
   def mutate(xml):  # must return bytes; the append call returns (bytes, shape_id)
-      return eb.append_equation_to_slide_xml(xml, line, x=800000, y=2200000, cx=8000000, cy=1000000,
-                                             size_pt=24, color="000000")[0]  # fallback_text= overrides the plain-text fallback
+      return eb.append_equation_to_slide_xml(xml, line1, x=800000, y=2200000, cx=8000000, cy=1000000,
+                                             size_pt=24, color="000000")[0]  # pass *lines for multi-line
   eb.patch_slide_in_pptx(src, dst, slide_number, mutate)  # dst must not exist
   ```
 - Replace text by exact match and assert the match count first.
