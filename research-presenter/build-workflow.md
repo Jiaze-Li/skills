@@ -13,6 +13,7 @@ Use the chosen slide message, representation and speaking sequence, not a fixed 
 **Doing the edit**
 - python-pptx does not see shapes inside `mc:AlternateContent` (native equations); use lxml or raw XML and write the zip back with every other part unchanged. A deck opened and saved by python-pptx keeps them.
 - New shapes go last in the shape tree (earlier ones hide under later filled boxes).
+- For an editable 3D device illustration, use a simple oblique projection of the device and substrate as freeform faces, flat shading, no outlines, and group the faces so the object moves as one. Use this technique when a 3D representation is appropriate; it is not a required representation.
 - Native equation: `a14:m` inside `mc:AlternateContent` (Choice requires `a14`, Fallback a plain text box). An equation-only paragraph needs the `m:oMathPara` wrapper or nothing renders. Some math-italic Greek (𝜔) renders blank: use the plain letter.
 - Replace text by exact match and assert the match count first.
 - Picture: `add_picture` (gets the relationship right), then move into a group if needed. Write computed images to the scratchpad, never into Jack's folder.
@@ -20,7 +21,7 @@ Use the chosen slide message, representation and speaking sequence, not a fixed 
 - EMF figures: render with Quick Look (`qlmanage -t -s 4000`), crop, insert the PNG (format.md).
 - Animated figures: mp4 (H.264, yuv420p) via `add_movie` with a poster frame, not GIF; text inside the video ≥ 14 pt at slide size. Details in choreography.md.
 
-**Never let a stale copy overwrite the install.** PowerPoint saves its in-memory document when closed or when Jack saves. Order: close, read disk, compare, install, wait 15 s, open once, check. Do not click into the deck while an old copy could still be open. If the render lacks my change, first check the file on disk.
+**Never let a stale copy overwrite the install.** PowerPoint saves its in-memory document when closed or when Jack saves. Order: close, read disk, compare, install, wait 15 s, open once, check. Do not click into the deck while an old copy could still be open. If the render lacks my change, first check the file on disk. After a successful safe edit, the default is to reopen the authoritative original deck in PowerPoint, bring it to the foreground and navigate to the changed slide for Jack's review (for multiple slides, the first affected slide unless he requested another). Confirm the deck identity and slide number. If desktop access, safe reopening or navigation is unavailable, or Jack requests otherwise, disclose any unfinished action; never open a scratch copy as a substitute.
 
 **Repair prompt ("PowerPoint found a problem with content")** = invalid XML. Never click Repair; cancel, restore backup, find the cause. Known: `a:pPr algn` takes `l`/`ctr`/`r`/`just`, not `"c"` (looks fine everywhere else); `m:jc` takes `left`/`center`; duplicate shape ids on a slide (an equation's Choice/Fallback pair legitimately shares one). Bisect with variants (frame only, no equations, no timing), restoring the backup between runs. Whitespace-only `m:t`, empty `a:t`, `m:acc` are valid. Run the audit before installing where available; investigate failures. Do not install a structurally suspect file. Formatting-only exceptions or false positives may be documented rather than blocking a safe edit.
 
@@ -54,5 +55,5 @@ Briefly report what changed, what Jack will see, meaningful click changes, mater
 
 ## 5. Clean up before delivery
 - List and delete what this session created outside the deliverable: scratch copies, exported PNGs and screenshots, unpacked archives, helper scripts, extracted figures, copies in PowerPoint's sandbox (`~/Library/Containers/com.microsoft.Powerpoint/Data/`). Look at each target before `rm`; a same-named file that predates the session is not mine. Check the deck folder for extra copies or live Office lock files; do not delete live lock files or files not created by this session.
-- Close only auxiliary presentations opened by this session, if any. Leave the successfully edited original open on the changed slide when safe and requested/appropriate. Never close, move or save unrelated user windows.
+- Close only auxiliary presentations opened by this session, if any. By default leave the successfully edited original open and in front on the changed slide as specified in the safe-install procedure; do not close it during cleanup. Never close, move or save unrelated user windows.
 - While work continues keep only the minimum needed (build script, source figures) and say so; delete those at the end.
