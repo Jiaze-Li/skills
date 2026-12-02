@@ -9,10 +9,10 @@ Reference: the signed-off model slide of the current deck (usually slide 2). Mat
 - **Two kinds of text:** decide the kind for each text before choosing its size.
   - *Body* = information the audience is expected to read: titles, equations, labels, captions next to or inside a figure (including small analogy sketches), the key sentence, text in boxes. **20 pt or more, black.** Make room by adjusting layout, simplifying content or splitting slides before shrinking essential text. Box titles are optional; if used, 22–24 pt and they carry content, never format words like "LOGIC CHAIN".
   - *Remark* = there for another reason (citation or DOI, paper source tag, "E exaggerated" under the big E, colour key, a definition kept for completeness, footer, supplementary notation). **12–14 pt**, at the side or edge, **never grey**, never under 12 pt. Test: if the audience skipped it, would the talk still work? Yes = remark. Avoid shrinking body to make room or making remarks compete with the main message.
-- **Fonts:** Arial throughout for words (titles, tags, captions, key sentences, remarks, words in boxes). Math symbols and formulas are native equations (Cambria Math, rendered by the equation engine) at the size of the surrounding role: equations in boxes 22–24 pt, big figure labels about 30 pt. This includes single symbol labels in a figure (∫f₀Ω, Q_xxz, j_y⁽³⁾, E, Ω): do not type them as text boxes even with Cambria Math set (typed text gets wrong sub/superscripts, no bold-italic Greek, different integral signs). Copy the run properties (size, colour, bold/italic) of an existing equation of the same quantity. Labels Jack typed himself stay unless he asks.
+- **Fonts:** Arial throughout for words (titles, tags, captions, key sentences, remarks, words in boxes). Math is a native equation (section 2).
 
 ## 2. Equations
-- Anything mathematical is a **native, editable equation**, however small: formulas, symbols, indices, hats, bars, integrals, sums. Never pictures, never Unicode typed as text; `audit_deck.py` flags math symbols typed as Cambria Math text. Build generated equations with `equation_builder.py` (which enforces structural sub/superscripts, Cambria Math runs, and size/colour propagation) rather than hand-crafting XML.
+- Anything mathematical is a **native, editable equation** (Cambria Math), however small, including single symbol labels in a figure (∫f₀Ω, Q_xxz, j_y⁽³⁾, E, Ω). Never pictures or typed Unicode, even in a Cambria Math text box (wrong sub/superscripts, no bold-italic Greek, different integral signs); `audit_deck.py` flags typed math symbols. Size follows the surrounding role: 22–24 pt in boxes, about 30 pt for big figure labels. Copy size, colour and bold/italic from an existing equation of the same quantity. Labels Jack typed himself stay unless he asks. Generate with `equation_builder.py` (build-workflow.md), not hand-written XML.
 - **One colour per equation** unless the colour is the point of the slide (e.g. drift term blue, relaxation term red). A script keeps the colour of its base (e.g. `Ω_{n,c}` entirely orange).
 - **One symbol, one typesetting across the deck:** f⁽ⁿ⁾ is a superscript, f₀ a subscript, same bold/italic for vectors; also inside text-box labels (their baseline setting). Before building a slide look at how earlier slides typeset each symbol; at the end scan the other slides for the same symbols. The marks a quantity carries belong to it: if E_y is E_y^{3ω} where introduced, later slides write E_y^{3ω}, not bare E_y. Copy the exact form from the slide where it was introduced; the audit lists bare/marked mismatches as notes, judge each.
 - Readable at the back of the room; hats, vectors bold. Emphasis on one symbol (e.g. E) shows its power in the response order.
@@ -35,10 +35,4 @@ Reference: the signed-off model slide of the current deck (usually slide 2). Mat
 - **Own drawings:** prefer flat shading, no outlines and native editable grouped shapes when suitable. Labels reuse the equation symbols.
 
 ## 5. Pre-flight checklist (look at the rendered slide)
-1. Title 28 pt, one line; tag 16 pt in the standard spot.
-2. All body text ≥ 20 pt; only remarks/footer smaller (≥ 12 pt, not grey). Check explicit sizes on changed text and equations.
-3. Layout balanced; title, text, footer inside the margin; panels not touching the slide edge; nothing clipped; visible text inside its panel.
-4. Information the audience must read inside figures is readable.
-5. Equations render (none blank); arrows centred and aligned; series items aligned on their shared element.
-6. New shapes not hidden behind a filled box.
-7. Relevant directional figures match their equation-derived sign check (representation.md).
+Check changed slides against sections 1–4, and that no equation renders blank, no new shape hides behind a filled box, and directional figures match their sign check (representation.md).

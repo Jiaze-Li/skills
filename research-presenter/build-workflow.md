@@ -18,23 +18,21 @@ Exit code 2 means the file is installed but reopening or navigation is unconfirm
 **Doing the edit**
 - python-pptx does not see shapes inside `mc:AlternateContent` (native equations); use lxml or raw XML and write the zip back with every other part unchanged. A deck opened and saved by python-pptx keeps them.
 - New shapes go last in the shape tree (earlier ones hide under later filled boxes).
-- For an editable 3D device illustration, use a simple oblique projection of the device and substrate as freeform faces, flat shading, no outlines, and group the faces so the object moves as one. Use this technique when a 3D representation is appropriate; it is not a required representation.
-- Native equations: use `equation_builder.py` to generate `mc:AlternateContent` (`a14:m` Choice + Fallback) with explicit size/colour propagation. Pass plain Greek letters (e.g. `ω`, not `𝜔` which renders blank in Mac Cambria Math), and match how earlier slides typeset the same quantity.
+- Native equations: use `equation_builder.py` to generate `mc:AlternateContent` (`a14:m` Choice + Fallback) with explicit size/colour. Pass plain Greek letters (`ω`, not `𝜔`, which renders blank in Mac Cambria Math). A bare string is math italic: wrap operators, numbers and word labels (OH, eff, BZ) in `op()`.
+  - Nodes: `r(t)`, `op(t)`, `vec(t)`, `text_run(t)`, `group(*items)`, `sub(base, sub)`, `sup(base, sup)`, `subsup(base, sub, sup)`, `frac(num, den)`, `integral(body, lower=, upper=)`, `summation(body, lower=, upper=)`, `delim(*items, beg="(", end=")")`, `hat(base)`, `bar(base)`, `vec_arrow(base)`; each takes `size_pt=` and `color=`.
+  - There is no helper for replacing an existing equation or placing one inside a text paragraph.
   ```python
+  import sys; sys.path.insert(0, "/Users/jack/.claude/skills/research-presenter")
   import equation_builder as eb
-  expr = [
-      eb.subsup("E", "y", eb.group(eb.op("3"), "ω")),
-      eb.op(" ∝ "),
-      eb.integral(eb.group(eb.frac(eb.op("∂"), eb.group(eb.op("∂"), eb.sub("k", "x"))),
-                  eb.sub("f", eb.op("0")), eb.op(" "), eb.sub("Ω", eb.group("n", eb.op(","), "c"), color="E97132")), lower="BZ"),
-  ]  # also: sup, summation, delim, hat, bar, vec_arrow, vec("j"), text_run("...")
-  new_xml, sid = eb.append_equation_to_slide_xml(slide_xml, expr, x=800000, y=2200000, cx=8000000, cy=1000000, size_pt=24, color="000000")
-  # or eb.patch_slide_in_pptx(src, dst, slide_number, mutator)
+  line = [eb.subsup("E", "y", eb.group(eb.op("3"), "ω")), eb.op(" ∝ "),
+          eb.integral(eb.sub("Ω", eb.group("n", eb.op(","), "c"), color="E97132"), lower=eb.op("BZ"))]
+  def mutate(xml):  # must return bytes; the append call returns (bytes, shape_id)
+      return eb.append_equation_to_slide_xml(xml, line, x=800000, y=2200000, cx=8000000, cy=1000000,
+                                             size_pt=24, color="000000")[0]  # fallback_text= overrides the plain-text fallback
+  eb.patch_slide_in_pptx(src, dst, slide_number, mutate)  # dst must not exist
   ```
 - Replace text by exact match and assert the match count first.
 - Picture: `add_picture` (gets the relationship right), then move into a group if needed. Write computed images to the scratchpad, never into Jack's folder.
-- EMF figures: render with Quick Look (`qlmanage -t -s 4000`), crop, insert the PNG (format.md).
-- Animated figures: mp4 (H.264, yuv420p) via `add_movie` with a poster frame, not GIF; text inside the video ≥ 14 pt at slide size. Details in choreography.md.
 
 **Never let a stale copy overwrite the install.** PowerPoint saves its in-memory document when closed or when Jack saves. Do not click into the deck between `begin` and `install`. If the render lacks my change, first check the file on disk. Reopening the original in the foreground for Jack's review is the default; if he asks otherwise use `--no-reopen`. Never open a scratch copy as a substitute.
 
@@ -52,25 +50,22 @@ After an animation target is deleted in PowerPoint (e.g. he replaces the = sign)
 
 ## 3. Rehearsal II — after building (L2)
 
-For a new deck or significant restructure, rehearse the presentation with the planned spoken explanation using actual static visual output in slide order and the animation configuration. On a materially changed mechanism or animated slide, do the same locally. For each meaningful beat, evaluate whether the observed or inferred information supports the spoken idea; look for unexplained symbols, premature reveals, unclear evidence, excess text that a better representation could replace, visual overload and major story gaps. Improve important issues and stop at a usable, editable foundation. For cosmetic edits, inspect the affected render instead of rehearsing the whole talk.
+For a new deck or significant restructure, rehearse the talk with the planned spoken explanation against actual static renders in slide order and the animation configuration; do the same locally for a materially changed mechanism or animated slide. At each meaningful beat ask whether what is visible supports what is said: unexplained symbols, premature reveals, unclear evidence, text a better representation could replace, overload, story gaps. Improve important issues. For cosmetic edits, inspect the affected render only. A fresh audience critic is optional for important talks: give it the spoken context and visible state in order, nothing the audience would not have, and treat findings as suggestions. No mandatory subagent, screenshot automation or pass count.
 
-**Default: non-disruptive verification.** Check static rendering and, for animated slides, animation targets, click grouping, sequence and timing configuration from the file. Infer intermediate states only as needed for rehearsal and label them as inferred. For program-generated or accessible embedded videos, inspect representative frames and the model/source when practical, without occupying the desktop. Do not launch or operate live PowerPoint slideshow mode, send presentation-control keys or conduct repeated foreground screenshot tests unless Jack explicitly requests that test. Actual slideshow behavior is left for his final confirmation by default. The ordinary one-time reopen/navigation in editing view for review remains unchanged; it is not permission to take over the screen for playback.
+**Playback: non-disruptive by default.** Check animation targets, click grouping, sequence and timing from the file, and label intermediate states as inferred. For accessible or program-generated videos inspect representative frames and the source without occupying the desktop. Do not launch or operate PowerPoint slideshow mode, send presentation-control keys or run repeated foreground screenshot tests unless Jack explicitly requests it; the one-time reopen in editing view neither permits nor verifies playback. Configured timing does not prove it; report animation playback as unverified without real observation. Jack confirms it.
 
-Record the actual coverage, not a self-awarded quality score:
+State the actual coverage, never a self-awarded quality score:
+- *Structural:* file/outline, shapes and animation metadata only; not visual or playback verification.
+- *Static visual:* actual renders or screenshots against the spoken story; says nothing about initial or intermediate animation states.
+- *Playback (optional):* real click-state screenshots or recordings, supplied or non-disruptively obtained. Say which slides/clicks were observed; end-of-click stills do not show within-click order or motion, and sampled video frames do not show playback in PowerPoint.
 
-- Structural only: read the file/outline, shapes and animation metadata; this is not visual or playback verification.
-- Static visual: inspect actual rendered slides/screenshots with the spoken story; static renders do not establish the initial or intermediate animation state.
-- Playback/real states (optional, not a default requirement): inspect supplied or non-disruptively obtained real click-state screenshots/recordings when available; actively operate live PowerPoint playback only on explicit request. State which slides/clicks were actually observed and distinguish them from inferred states. End-of-click screenshots cannot establish within-click order or continuous motion; sampled video frames do not establish actual playback in PowerPoint.
-
-A fresh audience critic is optional for important talks; if used, give it the spoken context and visible state in order, without future answers or source material that the audience would not have. Treat findings as suggestions, not a proof of audience comprehension. No mandatory subagent, screenshot automation, exhaustive review loop or fixed pass count.
-
-If rendering or playback is unavailable or intentionally deferred, disclose the actual coverage and outstanding checks; never imply that structural inspection is equivalent to seeing the presentation, or that configured timing proves playback behavior. Do not block an otherwise safe and useful draft solely because live playback was not tested. Report animation playback as unverified unless supported by real observations; identify significant click sequences for Jack to confirm.
+Disclose outstanding checks and significant click sequences for Jack to confirm; missing playback alone does not block a safe, useful draft.
 
 ## 4. Report and stop
 
-Briefly report what changed, what Jack will see, meaningful click changes, material scientific choices/gaps, deviations, and what was or was not verified. Keep the common outline synced as described in SKILL.md. If a stale copy or failed edit occurred, say what was restored and what is still at risk. Do not claim the deck is scientifically proven or fully rehearsed merely because the audit passes. Stop after addressing major issues; optional polish belongs to Jack.
+Briefly report what changed, what Jack will see, click changes, material scientific choices/gaps, deviations, and what was or was not verified. Keep the outline synced (SKILL.md). After a stale copy or failed edit, say what was restored and what is still at risk. A passing audit proves neither the science nor the rehearsal. Stop after major issues; optional polish is Jack's.
 
 ## 5. Clean up before delivery
-- List and delete what this session created outside the deliverable: scratch copies, exported PNGs and screenshots, unpacked archives, helper scripts, extracted figures, copies in PowerPoint's sandbox (`~/Library/Containers/com.microsoft.Powerpoint/Data/`). Look at each target before `rm`; a same-named file that predates the session is not mine. Check the deck folder for extra copies or live Office lock files; do not delete live lock files or files not created by this session.
-- Close only auxiliary presentations opened by this session, if any. By default leave the successfully edited original open and in front on the changed slide as specified in the safe-install procedure; do not close it during cleanup. Never close, move or save unrelated user windows.
-- While work continues keep only the minimum needed (build script, source figures) and say so; delete those at the end.
+- Delete what this session created outside the deliverable: scratch copies, exported PNGs and screenshots, unpacked archives, helper scripts, extracted figures, copies in PowerPoint's sandbox (`~/Library/Containers/com.microsoft.Powerpoint/Data/`). Look at each target before `rm`: a file that predates the session is not mine. Check the deck folder for extra copies; never delete live Office lock files.
+- Close only auxiliary presentations this session opened. By default leave the edited original open and in front on the changed slide (section 1); never close, move or save unrelated windows.
+- While work continues keep only the minimum (build script, source figures) and say so; delete those at the end.
