@@ -2,7 +2,7 @@
 
 Builds valid, editable Office Math Markup Language (OMML) expressions and
 PowerPoint ``mc:AlternateContent`` (``a14:m`` Choice + plain-text Fallback)
-shapes using only the Python standard library.
+shapes, using ``lxml`` for namespace-preserving slide XML edits.
 
 Design boundary:
 - The caller/agent chooses mathematical meaning, notation, layout, and colors.
@@ -12,10 +12,14 @@ Design boundary:
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+import os
+from pathlib import Path
 import re
 from typing import Iterable, Sequence
 import xml.etree.ElementTree as ET
 import zipfile
+
+from lxml import etree as LET
 
 NS_A = "http://schemas.openxmlformats.org/drawingml/2006/main"
 NS_A14 = "http://schemas.microsoft.com/office/drawing/2010/main"
@@ -857,23 +861,41 @@ def build_equation_shape(
 # Slide XML & PPTX zip helpers
 # ---------------------------------------------------------------------------
 
-def next_shape_id(slide_root: ET.Element) -> int:
-    """Return the next unused ``cNvPr/@id`` on a slide."""
-    max_id = 1
+def existing_shape_ids(slide_root) -> set[int]:
+    """Return all numeric ``p:cNvPr/@id`` values currently present on a slide."""
+    ids: set[int] = set()
     for el in slide_root.iter(_p("cNvPr")):
         raw = el.get("id")
         if raw and raw.isdigit():
-            max_id = max(max_id, int(raw))
-    return max_id + 1
+            ids.add(int(raw))
+    return ids
 
 
-def insert_shape(slide_root: ET.Element, shape_el: ET.Element) -> ET.Element:
-    """Append ``shape_el`` at the end of ``p:cSld/p:spTree`` so it sits on top."""
+def next_shape_id(slide_root) -> int:
+    """Return the next unused ``cNvPr/@id`` on a slide."""
+    ids = existing_shape_ids(slide_root)
+    return max(ids, default=1) + 1
+
+
+def _to_lxml_if_needed(slide_root, shape_el):
+    if isinstance(slide_root, LET._Element) and not isinstance(shape_el, LET._Element):
+        return LET.fromstring(ET.tostring(shape_el, encoding="utf-8"))
+    return shape_el
+
+
+def insert_shape(slide_root, shape_el):
+    """Append ``shape_el`` at the end of ``p:cSld/p:spTree`` after checking shape IDs."""
     sp_tree = slide_root.find(f"{_p('cSld')}/{_p('spTree')}")
     if sp_tree is None:
         raise ValueError("slide XML does not contain p:cSld/p:spTree")
-    sp_tree.append(shape_el)
-    return shape_el
+    used = existing_shape_ids(slide_root)
+    incoming = existing_shape_ids(shape_el)
+    conflicts = sorted(used & incoming)
+    if conflicts:
+        raise ValueError(f"shape_id already exists on slide: {conflicts}")
+    node = _to_lxml_if_needed(slide_root, shape_el)
+    sp_tree.append(node)
+    return node
 
 
 def append_equation_to_slide_xml(
@@ -892,9 +914,15 @@ def append_equation_to_slide_xml(
     font: str = "Cambria Math",
     fallback_text: str | None = None,
 ) -> tuple[bytes, int]:
-    """Parse ``slide_xml``, append a native equation shape, and return ``(xml_bytes, shape_id)``."""
-    root = ET.fromstring(slide_xml)
-    sid = shape_id if shape_id is not None else next_shape_id(root)
+    """Parse ``slide_xml`` preserving namespaces, append a native equation shape, and return ``(xml_bytes, shape_id)``."""
+    root = LET.fromstring(slide_xml)
+    used = existing_shape_ids(root)
+    if shape_id is not None:
+        if shape_id in used:
+            raise ValueError(f"shape_id {shape_id} already exists on slide")
+        sid = shape_id
+    else:
+        sid = max(used, default=1) + 1
     eq_shape = build_equation_shape(
         *lines,
         shape_id=sid,
@@ -911,10 +939,10 @@ def append_equation_to_slide_xml(
         fallback_text=fallback_text,
     )
     insert_shape(root, eq_shape)
-    return ET.tostring(root, encoding="utf-8", xml_declaration=True), sid
+    return LET.tostring(root, encoding="utf-8", xml_declaration=True), sid
 
 
-def slide_part_names(pptx_path: str) -> list[str]:
+def slide_part_names(pptx_path: str | os.PathLike[str]) -> list[str]:
     """Return slide part paths (e.g. ``ppt/slides/slide1.xml``) in presentation order."""
     with zipfile.ZipFile(pptx_path, "r") as z:
         rels = ET.fromstring(z.read("ppt/_rels/presentation.xml.rels"))
@@ -931,18 +959,35 @@ def slide_part_names(pptx_path: str) -> list[str]:
         return out
 
 
+def _is_same_path(src: Path, dst: Path) -> bool:
+    src_res = src.resolve()
+    dst_res = dst.resolve()
+    if src_res == dst_res:
+        return True
+    if src_res.exists() and dst_res.exists():
+        return os.path.samefile(src_res, dst_res)
+    return False
+
+
 def patch_slide_in_pptx(
-    src_pptx: str,
-    dst_pptx: str,
+    src_pptx: str | os.PathLike[str],
+    dst_pptx: str | os.PathLike[str],
     slide_number: int,
     mutator,
 ) -> None:
-    """Write ``dst_pptx`` copying all parts from ``src_pptx`` except ``slide_number`` (1-based)."""
-    parts = slide_part_names(src_pptx)
+    """Write ``dst_pptx`` as a new candidate file copying all parts from ``src_pptx`` except ``slide_number`` (1-based)."""
+    src_path = Path(src_pptx)
+    dst_path = Path(dst_pptx)
+    if _is_same_path(src_path, dst_path):
+        raise ValueError(
+            "src_pptx and dst_pptx must be different files; "
+            "write to a separate candidate file and install via deck_install.py"
+        )
+    parts = slide_part_names(src_path)
     if slide_number < 1 or slide_number > len(parts):
         raise IndexError(f"slide_number {slide_number} out of range 1..{len(parts)}")
     target_part = parts[slide_number - 1]
-    with zipfile.ZipFile(src_pptx, "r") as zin, zipfile.ZipFile(dst_pptx, "w") as zout:
+    with zipfile.ZipFile(src_path, "r") as zin, zipfile.ZipFile(dst_path, "w") as zout:
         for info in zin.infolist():
             data = zin.read(info.filename)
             if info.filename == target_part:

@@ -1,6 +1,7 @@
 """Offline regression tests for equation_builder.py."""
 from pathlib import Path
 import importlib.util
+import os
 import subprocess
 import sys
 import tempfile
@@ -224,6 +225,82 @@ class EquationBuilderTests(unittest.TestCase):
             eb.sub("x", 123)  # type: ignore[arg-type]
         with self.assertRaises(ValueError):
             eb.delim()
+
+    def test_patch_slide_in_pptx_rejects_same_file_and_aliases(self):
+        with tempfile.TemporaryDirectory() as td:
+            src = Path(td) / "deck.pptx"
+            _minimal_pptx(src)
+            original = src.read_bytes()
+            link = Path(td) / "alias.pptx"
+            os.symlink(src, link)
+            rel_alias = Path(td) / "." / "deck.pptx"
+
+            for target in (src, link, rel_alias):
+                with self.assertRaises(ValueError):
+                    eb.patch_slide_in_pptx(str(src), str(target), 1, lambda b: b)
+                self.assertEqual(src.read_bytes(), original)
+
+    def test_append_equation_preserves_namespace_prefixes_and_ignorable(self):
+        slide_xml = (
+            b'<?xml version="1.0" encoding="utf-8"?>'
+            b'<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+            b'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" '
+            b'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+            b'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" '
+            b'xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main" '
+            b'mc:Ignorable="p14">'
+            b'<p:cSld><p:spTree>'
+            b'<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>'
+            b'<p:grpSpPr/>'
+            b'<mc:AlternateContent><mc:Choice Requires="p14">'
+            b'<p14:creationId val="12345"/>'
+            b'</mc:Choice></mc:AlternateContent>'
+            b'</p:spTree></p:cSld></p:sld>'
+        )
+        out, sid = eb.append_equation_to_slide_xml(
+            slide_xml,
+            eb.sub("E", "y"),
+            x=800000,
+            y=2000000,
+            cx=2000000,
+            cy=600000,
+        )
+        self.assertEqual(sid, 2)
+        text = out.decode("utf-8")
+        self.assertIn('xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main"', text)
+        self.assertIn('mc:Ignorable="p14"', text)
+        self.assertIn('Requires="p14"', text)
+        self.assertIn("<p14:creationId", text)
+
+    def test_explicit_shape_id_conflict_is_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            src = Path(td) / "src.pptx"
+            _minimal_pptx(src)
+            with zipfile.ZipFile(src, "r") as z:
+                slide_xml = z.read("ppt/slides/slide1.xml")
+
+            with self.assertRaises(ValueError):
+                eb.append_equation_to_slide_xml(
+                    slide_xml,
+                    eb.r("x"),
+                    shape_id=2,
+                    x=800000,
+                    y=2000000,
+                    cx=2000000,
+                    cy=600000,
+                )
+
+            root = ET.fromstring(slide_xml)
+            dup_shape = eb.build_equation_shape(
+                eb.r("x"),
+                shape_id=2,
+                x=800000,
+                y=2000000,
+                cx=2000000,
+                cy=600000,
+            )
+            with self.assertRaises(ValueError):
+                eb.insert_shape(root, dup_shape)
 
 
 if __name__ == "__main__":
