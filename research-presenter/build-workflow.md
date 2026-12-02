@@ -1,29 +1,14 @@
-# Build workflow: make one slide, install it safely, check it, clean up
+# Build workflow: implement, validate and deliver
 
-Rule behind it (2026-11-03, a slide shipped with a 10 pt tag nobody measured): every number on the slide is checked by a tool, not by eye. Do not report a slide until stage 6 is clean.
+## 0. Build from the design (L2/L3)
 
-## 0. Map and choose a layout
-- Map handnote section(s) to the slide. Jack owns the logic; the layout is mine.
-- Pick the layout from the logic of the slide, not from the previous slide ("logic stays, presentation form is free"): chain A→B→C = row of boxes; one quantity changing = figure left, equations right; comparison = two columns; derivation = stacked equation lines with a figure strip. Look for outside examples only when none fits.
-- Write the click story (choreography.md) now; the layout must leave room for what appears later.
+Use the chosen slide message, representation and speaking sequence, not a fixed layout recipe. For local edits work within the discussed scope. Reuse the approved frame (tag, title, footer and page number) from the current deck or template. Apply format.md; use native editable equations and shapes where suitable. Place central visual information at a useful readable size, then arrange text, labels and other elements. For relevant animation use the click intent in representation.md and implementation guidance in choreography.md.
 
-## 1. Frame first
-Copy the section tag, title, rule line, footer and page number from the last signed-off slide of this deck (new deck: from the reference slide of `template.pptx`; never from another deck). Change only the words. This keeps tag 16 pt, title 28 pt and positions identical.
-
-## 2. Figure first
-Largest size the panel allows (format.md "Figure first"), from the sign table (content.md). Native shapes, flat, labels as native equations or 20 pt+ text. Reuse an existing figure of the deck when the same object appears again.
-
-## 3. Then the words
-Native equations, then the one key sentence; apply the text rule (content.md). For each text decide body (≥ 20 pt) or remark (12–14 pt at the edge). Arial; Cambria Math inside equations. Set the size explicitly on every run, never inherit.
-
-## 4. Then the animation
-Clicks from the story (choreography.md); count the clicks.
-
-## 5. Install safely
+## 1. Install safely (L1)
 **Before the edit**
-1. The deck must be closed in PowerPoint. An open copy can be stale and can save itself over my edit. If it is open: close it myself **with saving**, confirm the open count is 0 (a failed close leaves the stale copy in memory and `open` then only shows the old copy; on 2026-12-02 this happened). If it will not close and the disk already holds my version, close with `saving no`.
-2. Compare the saved deck with my last version or backup. Anything new is Jack's work: keep it, never rebuild it. If the file changes between my read and my install, Jack is editing live: stop, tell him, ask him to close the deck. `cmp` right before copying.
-3. Back up the saved state to the scratchpad. One working deck only; no extra copies in his folder.
+1. The deck must be closed in PowerPoint. An open copy can be stale and can save itself over my edit. If it is open: close it myself **with saving**, confirm this specific deck is no longer open; never close unrelated presentations. If the close fails or the saved state is uncertain, stop rather than discard unsaved work.
+2. Compare the saved deck with my last version or backup. Preserve any user changes; if no previous baseline exists, treat the current saved deck as authoritative. If the file changes between my read and my install, Jack is editing live: stop, tell him, ask him to close the deck. `cmp` right before copying.
+3. Back up the saved state to the scratchpad before editing. One authoritative deck only; no check copies in his folder. Retain the backup until successful validation; do not delete the only recovery copy if validation fails.
 
 **Doing the edit**
 - python-pptx does not see shapes inside `mc:AlternateContent` (native equations); use lxml or raw XML and write the zip back with every other part unchanged. A deck opened and saved by python-pptx keeps them.
@@ -37,22 +22,37 @@ Clicks from the story (choreography.md); count the clicks.
 
 **Never let a stale copy overwrite the install.** PowerPoint saves its in-memory document when closed or when Jack saves. Order: close, read disk, compare, install, wait 15 s, open once, check. Do not click into the deck while an old copy could still be open. If the render lacks my change, first check the file on disk.
 
-**Repair prompt ("PowerPoint found a problem with content")** = invalid XML. Never click Repair; cancel, restore backup, find the cause. Known: `a:pPr algn` takes `l`/`ctr`/`r`/`just`, not `"c"` (looks fine everywhere else); `m:jc` takes `left`/`center`; duplicate shape ids on a slide (an equation's Choice/Fallback pair legitimately shares one). Bisect with variants (frame only, no equations, no timing), restoring the backup between runs. Whitespace-only `m:t`, empty `a:t`, `m:acc` are valid. Run the audit before installing (it parses every slide); only a passing file goes into the deck folder.
+**Repair prompt ("PowerPoint found a problem with content")** = invalid XML. Never click Repair; cancel, restore backup, find the cause. Known: `a:pPr algn` takes `l`/`ctr`/`r`/`just`, not `"c"` (looks fine everywhere else); `m:jc` takes `left`/`center`; duplicate shape ids on a slide (an equation's Choice/Fallback pair legitimately shares one). Bisect with variants (frame only, no equations, no timing), restoring the backup between runs. Whitespace-only `m:t`, empty `a:t`, `m:acc` are valid. Run the audit before installing where available; investigate failures. Do not install a structurally suspect file. Formatting-only exceptions or false positives may be documented rather than blocking a safe edit.
 
 After an animation target is deleted in PowerPoint (e.g. he replaces the = sign), its click disappears and the effects merge into the previous click: re-read the click structure and rebuild.
 
-## 6. Audit, then look
-- `python3 ~/.claude/skills/research-presenter/audit_deck.py DECK.pptx N` and fix everything printed for the slide. It checks: tag/title size and one-line title; text under 12 pt outside the footer (problem); 12–19 pt (note: fine for a remark, wrong for body); fonts other than Arial / Cambria Math; shapes touching the slide edge; duplicate ids; clicks; missing animation targets; deck-wide notation (same symbol typeset the same, no spelled-out "tau"/"hbar"; bold/italic differences are notes). It does not demand animation on every shape and does not flag a box wider than its panel.
+## 2. Audit and visual inspection (L2)
+- `python3 ~/.claude/skills/research-presenter/audit_deck.py DECK.pptx N` Review its output and fix real integrity defects or material visual issues on the affected slide; document justified exceptions and false positives. A clean audit is not proof of a valid or effective presentation. It checks: tag/title size and a title-length heuristic; text under 12 pt outside the footer (problem); 12–19 pt (note: fine for a remark, wrong for body); fonts other than Arial / Cambria Math; shapes touching the slide edge; duplicate ids; clicks; missing animation targets; deck-wide notation (same symbol typeset the same, no spelled-out "tau"/"hbar"; bold/italic differences are notes). It does not demand animation on every shape and does not flag a box wider than its panel.
 - Blind spots: sizes inherited from the theme are reported as "without explicit size"; text inside pictures is not checked; equation text outside the margin is judged by its box; group children are checked only for size and font.
-- Run it for the whole deck once per session; report problems on slides Jack hand-edited, do not fix his hand-made work without asking.
-- **Look without taking the desktop:** save a one-slide copy in the scratchpad and run `qlmanage -t -s 1400 -o <dir> copy.pptx` (macOS Quick Look, no window). It shows what is in the file (it renders EMF that PowerPoint for Mac may drop), so use it for layout and balance. Use PowerPoint (computer use) only for the final animation and equation check; it opens on slide 1: click the thumbnail, press down one key at a time with a wait between, confirm the slide number by zooming. If the view shows old content: close, touch, wait, reopen.
-- Zoom into every equation and compare index placement and colour with an earlier slide; walk the format.md checklist.
-- Never report a slide as checked without having seen it.
+- For a new deck or restructure, inspect the whole deck; for a local edit use the affected slides and the script's deck-wide notation check. Report relevant unrelated problems rather than silently changing hand-edited slides. The existing script assumes template coordinates and slide XML numbering; after slide reorder or a nonstandard template verify the target slide and interpret its results cautiously.
+- **Look without taking the desktop:** save a one-slide copy in the scratchpad and run `qlmanage -t -s 1400 -o <dir> copy.pptx` (macOS Quick Look, no window). It shows what is in the file (it renders EMF that PowerPoint for Mac may drop), so use it for layout and balance. Use PowerPoint (computer use) when available for final equation and animation checks; it opens on slide 1: click the thumbnail, press down one key at a time with a wait between, confirm the slide number by zooming. If the view shows old content: close, touch, wait, reopen.
+- Inspect new/changed equations and relevant consistency with earlier slides; walk the applicable format.md checklist.
+- Never report visual inspection without seeing the render or actual slide. If the environment cannot render or play the deck, do what can safely be verified and state the limitation.
 
-## 7. Report
-The usual short report plus the click list (choreography.md). State what the audit covered and what it cannot see (slideshow playback, video). If an edit was undone or anything unexpected happened (stale copy, lost text), say so plainly, and tell Jack to close any open copy without saving if it may be stale.
+## 3. Rehearsal II — after building (L2)
 
-## 8. Clean up before delivery ("不要留尾巴交付")
-- List and delete what this session created outside the deliverable: scratch copies, exported PNGs and screenshots, unpacked archives, helper scripts, extracted figures, copies in PowerPoint's sandbox (`~/Library/Containers/com.microsoft.Powerpoint/Data/`). Look at each target before `rm`; a same-named file that predates the session is not mine. Check the deck folder for `~$*.pptx` and extra copies.
-- Close every presentation this session opened (without saving). Never close, move or save a window Jack opened himself, except the deck being edited (hard rule 2).
+For a new deck or significant restructure, rehearse the actual presentation with the planned spoken explanation, using the available visual output in slide order. On a materially changed mechanism or animated slide, do the same locally. Check whether the visible information at each meaningful beat supports the spoken idea; look for unexplained symbols, premature reveals, unclear evidence, excess text that a better representation could replace, visual overload and major story gaps. Improve important issues and stop at a usable, editable foundation. For cosmetic edits, inspect the affected render instead of rehearsing the whole talk.
+
+Record the actual coverage, not a self-awarded quality score:
+
+- Structural only: read the file/outline, shapes and animation metadata; this is not visual or playback verification.
+- Static visual: inspect actual rendered slides/screenshots with the spoken story; static renders do not establish the initial or intermediate animation state.
+- Playback/real states: inspect real slideshow click-state screenshots or actual playback for significant animated slides where possible. Distinguish real screenshots from inferred states and state which clicks/slides were checked. Screenshots cannot establish continuous motion timing.
+
+A fresh audience critic is optional for important talks; if used, give it the spoken context and visible state in order, without future answers or source material that the audience would not have. Treat findings as suggestions, not a proof of audience comprehension. No mandatory subagent, screenshot automation, exhaustive review loop or fixed pass count.
+
+If rendering or playback is unavailable, disclose the lower coverage and outstanding checks; never imply that structural inspection is equivalent to seeing the presentation. Do not block an otherwise safe and useful draft solely for lack of optional playback capability.
+
+## 4. Report and stop
+
+Briefly report what changed, what Jack will see, meaningful click changes, material scientific choices/gaps, deviations, and what was or was not verified. Keep the common outline synced as described in SKILL.md. If a stale copy or failed edit occurred, say what was restored and what is still at risk. Do not claim the deck is scientifically proven or fully rehearsed merely because the audit passes. Stop after addressing major issues; optional polish belongs to Jack.
+
+## 5. Clean up before delivery
+- List and delete what this session created outside the deliverable: scratch copies, exported PNGs and screenshots, unpacked archives, helper scripts, extracted figures, copies in PowerPoint's sandbox (`~/Library/Containers/com.microsoft.Powerpoint/Data/`). Look at each target before `rm`; a same-named file that predates the session is not mine. Check the deck folder for extra copies or live Office lock files; do not delete live lock files or files not created by this session.
+- Close only auxiliary presentations opened by this session, if any. Leave the successfully edited original open on the changed slide when safe and requested/appropriate. Never close, move or save unrelated user windows.
 - While work continues keep only the minimum needed (build script, source figures) and say so; delete those at the end.
