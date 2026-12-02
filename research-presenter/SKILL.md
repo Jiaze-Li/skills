@@ -45,7 +45,7 @@ Before creating or changing any actual slide, including a small figure or layout
 | `template.pptx` | Starting a new deck |
 | `audit_deck.py` | Read-only objective checks, with known limitations |
 | `deck_install.py` | Safe close, backup, install and reopen for deck writes |
-| `equation_builder.py` | Composable native PowerPoint (OMML) equation constructors and packaging |
+| `equation_builder.py` | Composable native PowerPoint (OMML) equation constructors and packaging (uses `lxml`) |
 
 ## Template (L3)
 

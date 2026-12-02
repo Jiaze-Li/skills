@@ -883,8 +883,24 @@ def _to_lxml_if_needed(slide_root, shape_el):
     return shape_el
 
 
+def _sync_choice_requires(node, slide_root) -> None:
+    """Ensure ``mc:Choice/@Requires`` matches the in-scope prefix for ``NS_A14``."""
+    if not isinstance(slide_root, LET._Element):
+        return
+    a14_prefix = None
+    for prefix, uri in slide_root.nsmap.items():
+        if uri == NS_A14 and prefix:
+            a14_prefix = prefix
+            break
+    if not a14_prefix or a14_prefix == "a14":
+        return
+    for choice in node.iter(_mc("Choice")):
+        if choice.get("Requires") == "a14":
+            choice.set("Requires", a14_prefix)
+
+
 def insert_shape(slide_root, shape_el):
-    """Append ``shape_el`` at the end of ``p:cSld/p:spTree`` after checking shape IDs."""
+    """Insert ``shape_el`` at the end of ``p:cSld/p:spTree`` (before ``p:extLst``) after checking shape IDs."""
     sp_tree = slide_root.find(f"{_p('cSld')}/{_p('spTree')}")
     if sp_tree is None:
         raise ValueError("slide XML does not contain p:cSld/p:spTree")
@@ -894,7 +910,13 @@ def insert_shape(slide_root, shape_el):
     if conflicts:
         raise ValueError(f"shape_id already exists on slide: {conflicts}")
     node = _to_lxml_if_needed(slide_root, shape_el)
-    sp_tree.append(node)
+    _sync_choice_requires(node, slide_root)
+    ext_lst = sp_tree.find(_p("extLst"))
+    if ext_lst is not None:
+        idx = list(sp_tree).index(ext_lst)
+        sp_tree.insert(idx, node)
+    else:
+        sp_tree.append(node)
     return node
 
 
@@ -987,7 +1009,7 @@ def patch_slide_in_pptx(
     if slide_number < 1 or slide_number > len(parts):
         raise IndexError(f"slide_number {slide_number} out of range 1..{len(parts)}")
     target_part = parts[slide_number - 1]
-    with zipfile.ZipFile(src_path, "r") as zin, zipfile.ZipFile(dst_path, "w") as zout:
+    with zipfile.ZipFile(src_path, "r") as zin, zipfile.ZipFile(dst_path, "x") as zout:
         for info in zin.infolist():
             data = zin.read(info.filename)
             if info.filename == target_part:

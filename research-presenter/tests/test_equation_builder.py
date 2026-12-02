@@ -302,6 +302,50 @@ class EquationBuilderTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 eb.insert_shape(root, dup_shape)
 
+    def test_patch_slide_in_pptx_refuses_to_overwrite_existing_target(self):
+        with tempfile.TemporaryDirectory() as td:
+            src = Path(td) / "src.pptx"
+            dst = Path(td) / "existing_formal.pptx"
+            _minimal_pptx(src)
+            dst.write_bytes(b"precious-formal-deck")
+
+            with self.assertRaises(FileExistsError):
+                eb.patch_slide_in_pptx(str(src), str(dst), 1, lambda b: b)
+            self.assertEqual(dst.read_bytes(), b"precious-formal-deck")
+
+    def test_a14_custom_prefix_requires_and_extlst_insertion_order(self):
+        slide_xml = (
+            b'<?xml version="1.0" encoding="utf-8"?>'
+            b'<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+            b'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" '
+            b'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+            b'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" '
+            b'xmlns:x14="http://schemas.microsoft.com/office/drawing/2010/main">'
+            b'<p:cSld><p:spTree>'
+            b'<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>'
+            b'<p:grpSpPr/>'
+            b'<p:extLst><p:ext uri="{00000000-0000-0000-0000-000000000000}"/></p:extLst>'
+            b'</p:spTree></p:cSld></p:sld>'
+        )
+        out, _sid = eb.append_equation_to_slide_xml(
+            slide_xml,
+            eb.sub("E", "y"),
+            x=800000,
+            y=2000000,
+            cx=2000000,
+            cy=600000,
+        )
+        root = ET.fromstring(out)
+        text = out.decode("utf-8")
+        # Requires must reference the declared x14 prefix, not an undeclared a14
+        self.assertIn('Requires="x14"', text)
+        self.assertNotIn('Requires="a14"', text)
+        # p:extLst must remain the last child of p:spTree
+        sp_tree = root.find(f"{P}cSld/{P}spTree")
+        children = list(sp_tree)
+        self.assertEqual(children[-1].tag, f"{P}extLst")
+        self.assertEqual(children[-2].tag, f"{MC}AlternateContent")
+
 
 if __name__ == "__main__":
     unittest.main()
