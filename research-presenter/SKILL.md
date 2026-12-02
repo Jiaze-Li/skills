@@ -31,7 +31,9 @@ For a new deck or major restructure, use these steps, revisiting earlier decisio
 
 Maintain one evolving slide-by-slide design outline for new decks/major restructures, not separate research, design and review reports. It captures the story, significant representation choices and sources, transitions and meaningful click order, and material verification gaps. For small edits, a short working note is sufficient.
 
-## References (load only what is needed)
+## References (L2: load by task)
+
+Before creating or changing any actual slide, including a small figure or layout edit, read `format.md`. Before writing a deck file, also read `build-workflow.md` and follow its safe-edit procedure. For content or representation decisions read the corresponding reference; for creating or changing animation read both `representation.md` and `choreography.md`. Do not treat reading this entry alone as sufficient for those operations. Read other references only when relevant; no need to load them for unrelated tasks.
 
 | File | Purpose |
 | --- | --- |
@@ -39,7 +41,7 @@ Maintain one evolving slide-by-slide design outline for new decks/major restruct
 | `representation.md` | Exploration, resource search, visual design and click intent |
 | `format.md` | Default visual/typographic standards |
 | `build-workflow.md` | Safe editing, implementation, audit, Rehearsal II and delivery |
-| `choreography.md` | Technical animation implementation reference |
+| `choreography.md` | Default animation style and technical implementation reference |
 | `template.pptx` | Starting a new deck |
 | `audit_deck.py` | Read-only objective checks, with known limitations |
 
@@ -50,8 +52,9 @@ Copy template.pptx into the project folder; never edit the template. It carries 
 ## Permissions and preservation (L1)
 
 - An existing deck is the authoritative artifact. Read its saved current state, preserve Jack's edits and retain a recoverable backup before editing. Do not open scratch/test copies in PowerPoint. Do not close unrelated presentations. Follow build-workflow.md for the safe sequence.
-- Do without asking: ordinary wording/formatting, layout, crops that remove stray fragments, figure placement and labels, animation and click design within the discussed scope, implementation details. Jack's hand placement conveys intent, not necessarily exact coordinates. Preserve his intended content and figure design.
-- New deck or major restructure requests authorize content/representation design and building within the requested scope; flag uncertain physics. For local edits do not silently change approved titles, claims, equation chains, unrelated slides or rebuild a figure Jack personally edited. Ask only when a consequential scientific/scope decision cannot be resolved from his instructions or the evidence.
+- Do without asking: meaning-preserving wording and formatting, layout, crops that remove stray fragments, placement, sizing, styling and meaning-preserving labels, animation/click design and ordinary representation choices within the discussed scope. Jack's hand placement conveys intent, not necessarily exact coordinates; preserve that intent and his substantive contributions.
+- **Ask first** unless Jack has explicitly authorized the particular change: changing approved scientific content, equation chains, conclusions or the substance of an approved title; deleting or substantively replacing any user-authored or hand-edited content (including text, equations, figures and data); rebuilding a figure Jack personally edited; modifying slides outside the requested scope. Finding a better scientific argument or figure is a reason to propose the change, not authorization to overwrite his work. Meaning-preserving placement/style refinements on the discussed slide remain delegated.
+- A new deck or major restructure authorizes independent content and representation design within that request, not silent reversal of explicitly confirmed physics or destruction of user work. Flag unresolved scientific choices. Otherwise proceed without an intermediate approval gate.
 - Never change the skill itself without Jack's authorization. Do not create check copies or session debris in his project directory. Clean up only files created by this session, never someone else's files or live Office lock files.
 
 ## Talk notes (Obsidian)
