@@ -22,6 +22,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -36,6 +37,8 @@ from urllib.parse import unquote
 SETTLE_AFTER_CLOSE = 3      # seconds for PowerPoint / OneDrive to finish writing
 SETTLE_BEFORE_OPEN = 15     # seconds before reopening, so no stale in-memory copy wins
 OPEN_TIMEOUT = 30
+ACCOUNTS_FILE = Path.home() / '.config' / 'research-presenter' / 'onedrive-accounts.json'
+ACCOUNT_PREFIX = re.compile(r'https://(?:[\w-]+-my\.sharepoint\.com/personal/[^/]+/Documents|d\.docs\.live\.net/[^/]+)/')
 
 
 class Refused(Exception):
@@ -85,28 +88,36 @@ end tell''', name, str(number))
         return int(out)
 
 
-def onedrive_roots():
-    return sorted(p for p in (Path.home() / 'Library' / 'CloudStorage').glob('OneDrive*') if p.is_dir())
+def load_accounts(path):
+    """[(URL prefix, local sync root)] from the local account file; [] if there is none.
 
-
-def _cloud_relatives(url):
-    """Paths below a OneDrive root that this URL can stand for; empty if the form is unknown."""
-    host, _, path = url.split('://', 1)[1].partition('/')
-    parts = path.split('/')
-    if host.endswith('-my.sharepoint.com') and len(parts) > 3 and parts[0] == 'personal' and parts[2] == 'Documents':
-        rel = parts[3:]
-    elif host == 'd.docs.live.net' and len(parts) > 1:
-        rel = parts[1:]
-    else:
+    The file is machine configuration and is never committed:
+    {"accounts": [{"url_prefix": "https://TENANT-my.sharepoint.com/personal/USER/Documents/",
+                   "local_root": "/Users/NAME/Library/CloudStorage/OneDrive-ORG"}]}
+    A personal OneDrive prefix is "https://d.docs.live.net/ID/". Add a pair only after the
+    user has confirmed that this account syncs to this folder.
+    """
+    if not path.is_file():
         return []
-    return list(dict.fromkeys(['/'.join(rel), unquote('/'.join(rel))]))
+    try:
+        pairs = [(a['url_prefix'], Path(a['local_root'])) for a in json.loads(path.read_text())['accounts']]
+        valid = all(ACCOUNT_PREFIX.fullmatch(prefix) and root.is_absolute() for prefix, root in pairs)
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        raise Refused('cannot read the account file %s: %s' % (path, e))
+    if not valid:
+        raise Refused('the account file %s needs one complete account URL prefix and an absolute folder per entry' % path)
+    return pairs
 
 
-def is_same_file(full, deck, roots):
+def is_same_file(full, deck, accounts):
     """True only if the path or URL PowerPoint reports is confirmed to be this very file."""
     if full.startswith(('http://', 'https://')):
-        found = [root / rel for rel in _cloud_relatives(full) for root in roots
-                 if '..' not in rel.split('/') and (root / rel).is_file()]
+        matches = [(root, full[len(prefix):]) for prefix, root in accounts if full.startswith(prefix)]
+        if len(matches) != 1:                           # unknown account, or more than one possible folder
+            return False
+        root, rest = matches[0]
+        found = [root / rel for rel in dict.fromkeys([rest, unquote(rest)])
+                 if rel and not rel.startswith('/') and '..' not in rel.split('/') and (root / rel).is_file()]
         return bool(found) and all(os.path.samefile(p, deck) for p in found)
     if full.startswith('/'):
         local = Path(full)
@@ -117,21 +128,25 @@ def is_same_file(full, deck, roots):
     return local.is_file() and os.path.samefile(local, deck)
 
 
-def find_open(ppt, deck, roots=None):
+def find_open(ppt, deck, accounts=None):
     """Name of the open presentation that is this deck, or None.
 
-    A local path must be the same file. A OneDrive URL must map, by its whole path below a
-    OneDrive root, to this file and no other. A same-named presentation that cannot be
-    confirmed is never touched, and nothing is written.
+    A local path must be the same file. A OneDrive URL must start with exactly one account
+    prefix from the local account file, and the rest of it must lead, inside that account's
+    folder, to this file. A same-named presentation that cannot be confirmed is never
+    touched, and nothing is written.
     """
-    roots = onedrive_roots() if roots is None else roots
     for name, full in ppt.presentations():
         if unicodedata.normalize('NFC', name) != unicodedata.normalize('NFC', deck.name):
             continue
-        if is_same_file(full, deck, roots):
+        if accounts is None:
+            accounts = load_accounts(ACCOUNTS_FILE) if full.startswith(('http://', 'https://')) else []
+        if is_same_file(full, deck, accounts):
             return name
+        hint = (' For a OneDrive URL, the account must be registered in %s after the user confirms it.' % ACCOUNTS_FILE
+                if full.startswith(('http://', 'https://')) else '')
         raise Refused('a presentation named %r is open but cannot be confirmed as this deck (%s); '
-                      'not touching it' % (name, full))
+                      'not touching it.%s' % (name, full, hint))
     return None
 
 

@@ -1,6 +1,7 @@
 """Offline tests: PowerPoint is faked and the decks are minimal packages."""
 from pathlib import Path
 import importlib.util
+import json
 import os
 import subprocess
 import sys
@@ -85,27 +86,63 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(ppt.opened, [self.deck])
         self.assertEqual(sorted(p.name for p in self.deck.parent.iterdir()), ['talk.pptx'])
 
-    def cloud(self, rel, host='x-my.sharepoint.com/personal/u/Documents'):
-        return Fake(self.deck, 'https://%s/%s' % (host, rel))
+    SCHOOL = 'https://school-my.sharepoint.com/personal/me/Documents/'
+    OTHER_ORG = 'https://other-my.sharepoint.com/personal/me/Documents/'
+    OTHER_USER = 'https://school-my.sharepoint.com/personal/colleague/Documents/'
+    PERSONAL = 'https://d.docs.live.net/abc123/'
 
-    def test_onedrive_url_maps_by_the_whole_path(self):
-        root = self.deck.parent.parent
+    def cloud(self, prefix, rel='talk folder/talk.pptx'):
+        return Fake(self.deck, prefix + rel)
+
+    def test_registered_account_maps_by_the_whole_path(self):
+        accounts = [(self.SCHOOL, self.deck.parent.parent)]
         for rel in ('talk folder/talk.pptx', 'talk%20folder/talk.pptx'):
-            self.assertEqual(di.find_open(self.cloud(rel), self.deck, [root]), 'talk.pptx')
+            self.assertEqual(di.find_open(self.cloud(self.SCHOOL, rel), self.deck, accounts), 'talk.pptx')
 
-    def test_unconfirmable_urls_are_refused(self):
-        root = self.deck.parent.parent
-        other = root / 'second root'
-        (other / 'talk folder').mkdir(parents=True)
-        make(other / 'talk folder' / 'talk.pptx')
-        cases = [(self.cloud('Project_B/talk folder/talk.pptx'), [root]),          # longer path elsewhere
-                 (self.cloud('talk.pptx'), [root]),                                # shorter path
-                 (self.cloud('talk folder/talk.pptx', 'x.sharepoint.com/sites/s/Shared'), [root]),
-                 (self.cloud('talk folder/talk.pptx'), [root, other]),             # two roots could be meant
-                 (self.cloud('talk folder/talk.pptx'), [])]
-        for ppt, roots in cases:
+    def test_same_path_in_another_account_is_refused(self):
+        accounts = [(self.SCHOOL, self.deck.parent.parent)]
+        for prefix in (self.OTHER_ORG, self.OTHER_USER, self.PERSONAL):
             with self.assertRaises(di.Refused):
-                di.find_open(ppt, self.deck, roots)
+                di.find_open(self.cloud(prefix), self.deck, accounts)
+
+    def test_account_registered_to_another_folder_is_refused(self):
+        base = self.deck.parent.parent
+        (base / 'personal' / 'talk folder').mkdir(parents=True)
+        make(base / 'personal' / 'talk folder' / 'talk.pptx')
+        accounts = [(self.SCHOOL, base), (self.PERSONAL, base / 'personal')]
+        with self.assertRaises(di.Refused):
+            di.find_open(self.cloud(self.PERSONAL), self.deck, accounts)
+
+    def test_unknown_ambiguous_or_partial_matches_are_refused(self):
+        base = self.deck.parent.parent
+        cases = [(self.cloud(self.SCHOOL), []),
+                 (self.cloud(self.SCHOOL), [(self.SCHOOL, base), (self.SCHOOL, base / 'elsewhere')]),
+                 (self.cloud(self.SCHOOL, 'Project_B/talk folder/talk.pptx'), [(self.SCHOOL, base)]),
+                 (self.cloud(self.SCHOOL, 'talk.pptx'), [(self.SCHOOL, base)])]
+        for ppt, accounts in cases:
+            with self.assertRaises(di.Refused):
+                di.find_open(ppt, self.deck, accounts)
+
+    def test_account_file_is_read_and_incomplete_prefixes_are_refused(self):
+        base = self.deck.parent.parent
+        config = base / 'accounts.json'
+
+        def write(prefix):
+            config.write_text(json.dumps({'accounts': [{'url_prefix': prefix, 'local_root': str(base)}]}))
+
+        with mock.patch.object(di, 'ACCOUNTS_FILE', config):
+            with self.assertRaises(di.Refused):                     # no file yet
+                di.find_open(self.cloud(self.SCHOOL), self.deck)
+            write(self.SCHOOL)
+            self.assertEqual(di.find_open(self.cloud(self.SCHOOL), self.deck), 'talk.pptx')
+            for prefix in ('https://school-my.sharepoint.com/', 'https://school-my.sharepoint.com/personal/',
+                           self.SCHOOL.rstrip('/'), 'https://d.docs.live.net/'):
+                write(prefix)
+                with self.assertRaises(di.Refused):
+                    di.find_open(self.cloud(self.SCHOOL), self.deck)
+            config.write_text('not json')
+            with self.assertRaises(di.Refused):
+                di.find_open(self.cloud(self.SCHOOL), self.deck)
 
     def test_same_parent_and_name_in_another_project_is_not_touched(self):
         twin = self.deck.parent.parent / 'Project_B' / 'talk folder'
