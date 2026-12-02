@@ -10,6 +10,7 @@ effects whose target does not exist). Exit code 1 if any problem is found.
 Nothing is written. Standard values live in the constants below; change them
 when Jack changes the standard (and update format.md).
 """
+import posixpath
 import re
 import sys
 import zipfile
@@ -114,10 +115,26 @@ def eq_checks(root, n):
     return out
 
 
-def audit(z, n):
+R_ID = '{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id'
+
+
+def slide_parts(z):
+    """Slide part names in presentation order, so that slide N is what PowerPoint shows as N.
+    The file names (slideK.xml) need not follow that order."""
+    rels = ET.fromstring(z.read('ppt/_rels/presentation.xml.rels'))
+    targets = {r.get('Id'): r.get('Target') for r in rels}
+    pres = ET.fromstring(z.read('ppt/presentation.xml'))
+    out = []
+    for s in pres.iter(P + 'sldId'):
+        t = targets[s.get(R_ID)]
+        out.append(t.lstrip('/') if t.startswith('/') else posixpath.normpath('ppt/' + t))
+    return out
+
+
+def audit(z, n, part):
     problems, info = [], []
     try:
-        root = ET.fromstring(z.read('ppt/slides/slide%d.xml' % n))
+        root = ET.fromstring(z.read(part))
     except ET.ParseError as e:                     # invalid XML makes PowerPoint show the repair prompt
         return ['XML broken'], ['slide XML is not well-formed (%s): do NOT open it in PowerPoint' % e]
     seen, text_ids = {}, set()
@@ -188,12 +205,12 @@ def audit(z, n):
     return info, problems
 
 
-def consistency(z, slides):
+def consistency(z, parts):
     """Same symbol, same typesetting on every slide: scripts (sup/sub) and bold/italic variants."""
     scripts, styles, spelled, marks = {}, {}, [], {}
-    for n in slides:
+    for n, part in enumerate(parts, 1):
         try:
-            root = ET.fromstring(z.read('ppt/slides/slide%d.xml' % n))
+            root = ET.fromstring(z.read(part))
         except ET.ParseError:
             continue
         hidden = {id(e) for fb in root.iter(MC + 'Fallback') for e in fb.iter()}   # fallback copies are never shown
@@ -257,16 +274,19 @@ def main():
     if len(sys.argv) < 2:
         sys.exit(__doc__)
     z = zipfile.ZipFile(sys.argv[1])
-    count = len([f for f in z.namelist() if re.fullmatch(r'ppt/slides/slide\d+\.xml', f)])
-    wanted = [int(a) for a in sys.argv[2:]] or list(range(1, count + 1))
+    parts = slide_parts(z)
+    wanted = [int(a) for a in sys.argv[2:]] or list(range(1, len(parts) + 1))
+    missing = [n for n in wanted if not 1 <= n <= len(parts)]
+    if missing:
+        sys.exit('no slide %s: the deck has %d slides' % (', '.join(map(str, missing)), len(parts)))
     bad = 0
     for n in wanted:
-        info, problems = audit(z, n)
+        info, problems = audit(z, n, parts[n - 1])
         print('slide %d: %s' % (n, '; '.join(info)))
         for p in problems:
             print('   !! ' + p)
         bad += len(problems)
-    cp, cn = consistency(z, list(range(1, count + 1)))
+    cp, cn = consistency(z, parts)
     print('\ndeck-wide consistency of scientific notation:')
     for p_ in cp:
         print('   !! ' + p_)
