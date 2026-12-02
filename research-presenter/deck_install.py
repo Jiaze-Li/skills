@@ -1,0 +1,315 @@
+#!/usr/bin/env python3
+"""Safe edit cycle for a deck that may be open in PowerPoint for Mac.
+
+usage:
+  python3 deck_install.py begin   DECK.pptx --work DIR
+  python3 deck_install.py install DECK.pptx NEW.pptx --work DIR [--slide N | --no-reopen]
+
+begin    closes this deck (saving) if it is open, then backs up the saved file into DIR.
+         Build the edited file from that backup, never from an older copy.
+install  atomically replaces DECK with NEW only if DECK is closed and unchanged since
+         begin, waits, reopens it and goes to slide N. Each begin allows one install.
+         To roll back, run begin again and install the earlier backup.
+
+The last check and the replacement are separate steps, so a write by someone else in the
+instant between them (for example a OneDrive sync) cannot be ruled out; the backup stays.
+
+DIR is a scratch directory outside the deck's folder. Backups are never overwritten.
+Exit code: 0 done; 1 refused or failed (read the message); 2 installed, but reopening or
+navigation could not be confirmed.
+"""
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unicodedata
+import zipfile
+import xml.etree.ElementTree as ET
+from pathlib import Path
+from urllib.parse import unquote
+
+SETTLE_AFTER_CLOSE = 3      # seconds for PowerPoint / OneDrive to finish writing
+SETTLE_BEFORE_OPEN = 15     # seconds before reopening, so no stale in-memory copy wins
+OPEN_TIMEOUT = 30
+ACCOUNTS_FILE = Path.home() / '.config' / 'research-presenter' / 'onedrive-accounts.json'
+ACCOUNT_PREFIX = re.compile(r'https://(?:[\w-]+-my\.sharepoint\.com/personal/[^/]+/Documents|d\.docs\.live\.net/[^/]+)/')
+
+
+class Refused(Exception):
+    pass
+
+
+class PowerPoint:
+    """The few AppleScript calls needed. Values go in as argv, never into the script text."""
+
+    @staticmethod
+    def _run(body, *args):
+        script = 'on run argv\n%s\nend run' % body
+        r = subprocess.run(['osascript', '-e', script, *args], capture_output=True, text=True, timeout=60)
+        if r.returncode:
+            raise Refused('PowerPoint did not answer: %s' % r.stderr.strip())
+        return r.stdout.rstrip('\n')
+
+    def presentations(self):
+        """[(name, full name)] of open presentations; empty if PowerPoint is not running."""
+        out = self._run('''if application "Microsoft PowerPoint" is not running then return ""
+set listing to ""
+tell application "Microsoft PowerPoint"
+  repeat with i from 1 to (count of presentations)
+    set listing to listing & (name of presentation i) & tab & (full name of presentation i) & linefeed
+  end repeat
+end tell
+return listing''')
+        return [tuple(line.split('\t', 1)) for line in out.splitlines() if '\t' in line]
+
+    def close_saving(self, name):
+        self._run('tell application "Microsoft PowerPoint" to close presentation (item 1 of argv) saving yes', name)
+
+    def open(self, path):
+        r = subprocess.run(['open', '-a', 'Microsoft PowerPoint', str(path)], capture_output=True, text=True, timeout=60)
+        if r.returncode:
+            raise Refused('could not open the deck: %s' % r.stderr.strip())
+
+    def go_to_slide(self, name, number):
+        """Show slide `number` of this presentation and return the slide index actually shown."""
+        out = self._run('''tell application "Microsoft PowerPoint"
+  activate
+  set w to document window 1 of presentation (item 1 of argv)
+  go to slide (view of w) number ((item 2 of argv) as integer)
+  delay 1
+  return slide index of slide of view of w
+end tell''', name, str(number))
+        return int(out)
+
+
+def load_accounts(path):
+    """[(URL prefix, local sync root)] from the local account file; [] if there is none.
+
+    The file is machine configuration and is never committed:
+    {"accounts": [{"url_prefix": "https://TENANT-my.sharepoint.com/personal/USER/Documents/",
+                   "local_root": "/Users/NAME/Library/CloudStorage/OneDrive-ORG"}]}
+    A personal OneDrive prefix is "https://d.docs.live.net/ID/". Add a pair only after the
+    user has confirmed that this account syncs to this folder.
+    """
+    if not path.is_file():
+        return []
+    try:
+        pairs = [(a['url_prefix'], Path(a['local_root'])) for a in json.loads(path.read_text())['accounts']]
+        valid = all(ACCOUNT_PREFIX.fullmatch(prefix) and root.is_absolute() for prefix, root in pairs)
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        raise Refused('cannot read the account file %s: %s' % (path, e))
+    if not valid:
+        raise Refused('the account file %s needs one complete account URL prefix and an absolute folder per entry' % path)
+    return pairs
+
+
+def is_same_file(full, deck, accounts):
+    """True only if the path or URL PowerPoint reports is confirmed to be this very file."""
+    if full.startswith(('http://', 'https://')):
+        matches = [(root, full[len(prefix):]) for prefix, root in accounts if full.startswith(prefix)]
+        if len(matches) != 1:                           # unknown account, or more than one possible folder
+            return False
+        root, rest = matches[0]
+        found = [root / rel for rel in dict.fromkeys([rest, unquote(rest)])
+                 if rel and not rel.startswith('/') and '..' not in rel.split('/') and (root / rel).is_file()]
+        return bool(found) and all(os.path.samefile(p, deck) for p in found)
+    if full.startswith('/'):
+        local = Path(full)
+    elif ':' in full:                                   # HFS form, "Volume:folder:file"
+        local = Path('/Volumes', *full.split(':'))
+    else:
+        return False
+    return local.is_file() and os.path.samefile(local, deck)
+
+
+def find_open(ppt, deck, accounts=None):
+    """Name of the open presentation that is this deck, or None.
+
+    A local path must be the same file. A OneDrive URL must start with exactly one account
+    prefix from the local account file, and the rest of it must lead, inside that account's
+    folder, to this file. A same-named presentation that cannot be confirmed is never
+    touched, and nothing is written.
+    """
+    for name, full in ppt.presentations():
+        if unicodedata.normalize('NFC', name) != unicodedata.normalize('NFC', deck.name):
+            continue
+        if accounts is None:
+            accounts = load_accounts(ACCOUNTS_FILE) if full.startswith(('http://', 'https://')) else []
+        if is_same_file(full, deck, accounts):
+            return name
+        hint = (' For a OneDrive URL, the account must be registered in %s after the user confirms it.' % ACCOUNTS_FILE
+                if full.startswith(('http://', 'https://')) else '')
+        raise Refused('a presentation named %r is open but cannot be confirmed as this deck (%s); '
+                      'not touching it.%s' % (name, full, hint))
+    return None
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def check_package(path):
+    """Refuse a file that is not a readable pptx with well-formed XML parts."""
+    try:
+        with zipfile.ZipFile(path) as z:
+            bad = z.testzip()
+            if bad:
+                raise Refused('%s is damaged at %s' % (path, bad))
+            if 'ppt/presentation.xml' not in z.namelist():
+                raise Refused('%s is not a presentation' % path)
+            for part in z.namelist():
+                if part.endswith(('.xml', '.rels')):
+                    try:
+                        ET.fromstring(z.read(part))
+                    except ET.ParseError as e:
+                        raise Refused('%s: %s is not well-formed XML (%s)' % (path, part, e))
+    except (zipfile.BadZipFile, OSError) as e:
+        raise Refused('cannot read %s: %s' % (path, e))
+
+
+def _state_file(work, deck):
+    return work / ('state-%s.json' % hashlib.sha256(str(deck).encode()).hexdigest()[:12])
+
+
+def _resolve(deck, work):
+    deck, work = Path(deck).resolve(), Path(work).resolve()
+    if not deck.is_file():
+        raise Refused('no such deck: %s' % deck)
+    if work == deck.parent or deck.parent in work.parents:
+        raise Refused('--work must be outside the deck folder')
+    return deck, work
+
+
+def begin(deck, work, ppt, settle=SETTLE_AFTER_CLOSE):
+    deck, work = _resolve(deck, work)
+    name = find_open(ppt, deck)
+    if name:
+        ppt.close_saving(name)
+        if find_open(ppt, deck):
+            raise Refused('the deck is still open after closing; nothing was changed')
+        time.sleep(settle)
+    check_package(deck)
+    work.mkdir(parents=True, exist_ok=True)
+    stamp, n = time.strftime('%Y%m%d-%H%M%S'), 0
+    while True:
+        backup = work / ('%s.backup-%s-%d.pptx' % (deck.stem, stamp, n))
+        if not backup.exists():
+            break
+        n += 1
+    shutil.copyfile(deck, backup)
+    sha = digest(backup)
+    if sha != digest(deck):
+        raise Refused('the deck changed while it was being backed up; run begin again')
+    _state_file(work, deck).write_text(json.dumps({'deck': str(deck), 'sha256': sha, 'backup': str(backup)}))
+    return backup, bool(name)
+
+
+def _must_be_untouched(deck, state, ppt):
+    if find_open(ppt, deck):
+        raise Refused('the deck is open in PowerPoint again; it may be being edited. Run begin again and rebuild')
+    if digest(deck) != state['sha256']:
+        raise Refused('the deck on disk changed since begin; keep those edits: run begin again and rebuild')
+
+
+def replace_atomically(deck, new, state, ppt):
+    """Write NEW beside the deck, verify it, check the deck again, then swap it in.
+
+    Until the swap the deck is untouched, so a failure or an interruption leaves it as it was.
+    """
+    fd, name = tempfile.mkstemp(prefix='.%s.' % deck.stem, suffix='.installing', dir=deck.parent)
+    os.close(fd)
+    staged = Path(name)
+    try:
+        # cp -p carries permissions and extended attributes over; then only the content changes
+        subprocess.run(['cp', '-p', str(deck), str(staged)], check=True, capture_output=True, timeout=120)
+        shutil.copyfile(new, staged)
+        with open(staged, 'rb+') as handle:
+            os.fsync(handle.fileno())
+        os.utime(staged)
+        check_package(staged)
+        if digest(staged) != digest(new):
+            raise Refused('the staged copy differs from NEW; the deck was not changed')
+        _must_be_untouched(deck, state, ppt)
+        os.replace(staged, deck)
+    except (OSError, subprocess.SubprocessError) as e:
+        raise Refused('install failed, the deck was not changed: %s' % e)
+    finally:
+        if staged.exists():
+            staged.unlink()
+
+
+def install(deck, new, work, ppt, slide=1, reopen=True, settle=SETTLE_BEFORE_OPEN, timeout=OPEN_TIMEOUT):
+    """Return None when everything is confirmed, else a message about the unconfirmed reopen."""
+    deck, work = _resolve(deck, work)
+    new = Path(new).resolve()
+    state_file = _state_file(work, deck)
+    if not state_file.is_file():
+        raise Refused('run begin for this deck first (each begin allows one install)')
+    state = json.loads(state_file.read_text())
+    if new == deck:
+        raise Refused('NEW must be a separate file')
+    check_package(new)
+    _must_be_untouched(deck, state, ppt)
+    wanted = digest(new)
+    replace_atomically(deck, new, state, ppt)
+    state_file.unlink()
+    if digest(deck) != wanted:
+        return 'something else rewrote the deck right after the install; compare it with %s' % state['backup']
+    if not reopen:
+        return None
+    try:
+        time.sleep(settle)
+        ppt.open(deck)
+        end = time.monotonic() + timeout
+        name = find_open(ppt, deck)
+        while not name and time.monotonic() < end:
+            time.sleep(1)
+            name = find_open(ppt, deck)
+        if not name:
+            return 'the deck did not show up as open; look for a repair or file-access prompt'
+        shown = ppt.go_to_slide(name, slide)
+        if shown != slide:
+            return 'PowerPoint shows slide %d, not %d' % (shown, slide)
+    except (Refused, ValueError, subprocess.TimeoutExpired) as e:
+        return str(e)
+    return None
+
+
+def main(argv=None, ppt=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest='cmd', required=True)
+    for cmd in ('begin', 'install'):
+        p = sub.add_parser(cmd)
+        p.add_argument('deck')
+        if cmd == 'install':
+            p.add_argument('new')
+            how = p.add_mutually_exclusive_group()
+            how.add_argument('--slide', type=int, default=1)
+            how.add_argument('--no-reopen', action='store_true')
+        p.add_argument('--work', required=True)
+    a = ap.parse_args(argv)
+    ppt = ppt or PowerPoint()
+    try:
+        if a.cmd == 'begin':
+            backup, was_open = begin(a.deck, a.work, ppt)
+            print('deck %s; backup: %s' % ('was open: saved and closed' if was_open else 'was not open', backup))
+            return 0
+        warning = install(a.deck, a.new, a.work, ppt, slide=a.slide, reopen=not a.no_reopen)
+    except (Refused, subprocess.TimeoutExpired) as e:
+        print('REFUSED: %s' % e, file=sys.stderr)
+        return 1
+    if warning:
+        print('installed, but NOT confirmed in PowerPoint: %s' % warning)
+        return 2
+    print('installed' + ('' if a.no_reopen else '; reopened on slide %d' % a.slide))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
