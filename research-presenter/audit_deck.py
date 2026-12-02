@@ -3,7 +3,7 @@
 
 usage: python3 audit_deck.py DECK.pptx [slide numbers...]
 
-Prints per slide: tag size, title size/length, text smaller than 10 pt (outside the
+Prints per slide: tag size, title size/length, text smaller than 12 pt (outside the
 footer; 10-19 pt is listed as a note only), fonts other than Arial / Cambria Math,
 shapes touching the slide edge, duplicate shape ids, and the animation summary (clicks,
 effects whose target does not exist). Exit code 1 if any problem is found.
@@ -16,7 +16,7 @@ import zipfile
 import xml.etree.ElementTree as ET
 
 TAG_SZ, TITLE_SZ, MIN_BODY_SZ = 1600, 2800, 2000        # hundredths of a point
-MIN_NOTE_SZ = 1000                                        # remarks (citations, notes) may be small, not below 10 pt
+MIN_NOTE_SZ = 1200                                        # remarks (citations, notes) may be small, not below 12 pt
 SLIDE_W, EDGE = 12192000, 100000                          # shapes may not touch the slide edge (EMU)
 FOOTER_Y = 6419088                                        # footer zone starts here
 TITLE_MAX_CHARS = 62                                      # one line at 28 pt bold
