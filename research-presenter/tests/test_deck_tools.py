@@ -1,10 +1,12 @@
 """Offline tests: PowerPoint is faked and the decks are minimal packages."""
 from pathlib import Path
 import importlib.util
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -83,9 +85,92 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(ppt.opened, [self.deck])
         self.assertEqual(sorted(p.name for p in self.deck.parent.iterdir()), ['talk.pptx'])
 
-    def test_sharepoint_url_is_recognised(self):
-        ppt = Fake(self.deck, 'https://x.sharepoint.com/personal/u/Documents/talk%20folder/talk.pptx')
-        self.assertTrue(self.begin(ppt)[1])
+    def cloud(self, rel, host='x-my.sharepoint.com/personal/u/Documents'):
+        return Fake(self.deck, 'https://%s/%s' % (host, rel))
+
+    def test_onedrive_url_maps_by_the_whole_path(self):
+        root = self.deck.parent.parent
+        for rel in ('talk folder/talk.pptx', 'talk%20folder/talk.pptx'):
+            self.assertEqual(di.find_open(self.cloud(rel), self.deck, [root]), 'talk.pptx')
+
+    def test_unconfirmable_urls_are_refused(self):
+        root = self.deck.parent.parent
+        other = root / 'second root'
+        (other / 'talk folder').mkdir(parents=True)
+        make(other / 'talk folder' / 'talk.pptx')
+        cases = [(self.cloud('Project_B/talk folder/talk.pptx'), [root]),          # longer path elsewhere
+                 (self.cloud('talk.pptx'), [root]),                                # shorter path
+                 (self.cloud('talk folder/talk.pptx', 'x.sharepoint.com/sites/s/Shared'), [root]),
+                 (self.cloud('talk folder/talk.pptx'), [root, other]),             # two roots could be meant
+                 (self.cloud('talk folder/talk.pptx'), [])]
+        for ppt, roots in cases:
+            with self.assertRaises(di.Refused):
+                di.find_open(ppt, self.deck, roots)
+
+    def test_same_parent_and_name_in_another_project_is_not_touched(self):
+        twin = self.deck.parent.parent / 'Project_B' / 'talk folder'
+        twin.mkdir(parents=True)
+        make(twin / 'talk.pptx')
+        ppt = Fake(self.deck, str(twin / 'talk.pptx'))
+        with self.assertRaises(di.Refused):
+            self.begin(ppt)
+        self.assertEqual(ppt.closed, [])
+
+    def assert_untouched(self):
+        self.assertEqual(self.deck.read_bytes(), self.old)
+        self.assertEqual([p.name for p in self.deck.parent.iterdir()], ['talk.pptx'])
+
+    def test_failure_or_interruption_during_write_leaves_the_deck(self):
+        self.begin(Fake())
+        for target, error, seen in (('os.replace', OSError('disk'), di.Refused),
+                                    ('shutil.copyfile', KeyboardInterrupt(), KeyboardInterrupt)):
+            with mock.patch('%s' % target, side_effect=error), self.assertRaises(seen):
+                self.install(Fake())
+            self.assert_untouched()
+
+    def test_edit_arriving_while_staging_is_kept(self):
+        self.begin(Fake())
+        deck = self.deck
+
+        class EditsLate(Fake):
+            calls = 0
+
+            def presentations(self):
+                self.calls += 1
+                if self.calls == 2:
+                    make(deck, (1, 2, 3))
+                return []
+
+        with self.assertRaises(di.Refused):
+            self.install(EditsLate())
+        self.assertNotIn(self.deck.read_bytes(), (self.old, self.new.read_bytes()))
+
+    def test_deck_reopened_while_staging_is_refused(self):
+        self.begin(Fake())
+        deck = self.deck
+
+        class OpensLate(Fake):
+            calls = 0
+
+            def presentations(self):
+                self.calls += 1
+                return [(deck.name, str(deck))] if self.calls > 1 else []
+
+        with self.assertRaises(di.Refused):
+            self.install(OpensLate())
+        self.assert_untouched()
+
+    def test_each_begin_allows_one_install(self):
+        self.begin(Fake())
+        self.install(Fake(), reopen=False)
+        with self.assertRaises(di.Refused):
+            self.install(Fake(), reopen=False)
+
+    def test_permissions_are_kept(self):
+        os.chmod(self.deck, 0o640)
+        self.begin(Fake())
+        self.install(Fake(), reopen=False)
+        self.assertEqual(self.deck.stat().st_mode & 0o777, 0o640)
 
     def test_same_name_from_elsewhere_is_not_touched(self):
         ppt = Fake(self.deck, '/somewhere/else/talk.pptx')

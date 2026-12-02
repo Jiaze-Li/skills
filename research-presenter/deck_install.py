@@ -7,8 +7,12 @@ usage:
 
 begin    closes this deck (saving) if it is open, then backs up the saved file into DIR.
          Build the edited file from that backup, never from an older copy.
-install  replaces DECK with NEW only if DECK is closed and unchanged since begin, waits,
-         reopens it and goes to slide N. To roll back, install the backup the same way.
+install  atomically replaces DECK with NEW only if DECK is closed and unchanged since
+         begin, waits, reopens it and goes to slide N. Each begin allows one install.
+         To roll back, run begin again and install the earlier backup.
+
+The last check and the replacement are separate steps, so a write by someone else in the
+instant between them (for example a OneDrive sync) cannot be ruled out; the backup stays.
 
 DIR is a scratch directory outside the deck's folder. Backups are never overwritten.
 Exit code: 0 done; 1 refused or failed (read the message); 2 installed, but reopening or
@@ -17,9 +21,11 @@ navigation could not be confirmed.
 import argparse
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import unicodedata
 import zipfile
@@ -79,27 +85,53 @@ end tell''', name, str(number))
         return int(out)
 
 
-def _nfc(text):
-    return unicodedata.normalize('NFC', text)
+def onedrive_roots():
+    return sorted(p for p in (Path.home() / 'Library' / 'CloudStorage').glob('OneDrive*') if p.is_dir())
 
 
-def find_open(ppt, deck):
+def _cloud_relatives(url):
+    """Paths below a OneDrive root that this URL can stand for; empty if the form is unknown."""
+    host, _, path = url.split('://', 1)[1].partition('/')
+    parts = path.split('/')
+    if host.endswith('-my.sharepoint.com') and len(parts) > 3 and parts[0] == 'personal' and parts[2] == 'Documents':
+        rel = parts[3:]
+    elif host == 'd.docs.live.net' and len(parts) > 1:
+        rel = parts[1:]
+    else:
+        return []
+    return list(dict.fromkeys(['/'.join(rel), unquote('/'.join(rel))]))
+
+
+def is_same_file(full, deck, roots):
+    """True only if the path or URL PowerPoint reports is confirmed to be this very file."""
+    if full.startswith(('http://', 'https://')):
+        found = [root / rel for rel in _cloud_relatives(full) for root in roots
+                 if '..' not in rel.split('/') and (root / rel).is_file()]
+        return bool(found) and all(os.path.samefile(p, deck) for p in found)
+    if full.startswith('/'):
+        local = Path(full)
+    elif ':' in full:                                   # HFS form, "Volume:folder:file"
+        local = Path('/Volumes', *full.split(':'))
+    else:
+        return False
+    return local.is_file() and os.path.samefile(local, deck)
+
+
+def find_open(ppt, deck, roots=None):
     """Name of the open presentation that is this deck, or None.
 
-    PowerPoint reports a local path, or a SharePoint URL for OneDrive files, so the file
-    name and its parent folder are compared. A same-named presentation that cannot be
-    confirmed as this deck is never touched.
+    A local path must be the same file. A OneDrive URL must map, by its whole path below a
+    OneDrive root, to this file and no other. A same-named presentation that cannot be
+    confirmed is never touched, and nothing is written.
     """
+    roots = onedrive_roots() if roots is None else roots
     for name, full in ppt.presentations():
-        if _nfc(name) != _nfc(deck.name):
+        if unicodedata.normalize('NFC', name) != unicodedata.normalize('NFC', deck.name):
             continue
-        if full.startswith(('http://', 'https://')):
-            parts = unquote(full).split('/')
-        else:
-            parts = full.replace(':', '/').split('/')
-        if [_nfc(p) for p in parts[-2:]] == [_nfc(deck.parent.name), _nfc(deck.name)]:
+        if is_same_file(full, deck, roots):
             return name
-        raise Refused('a presentation named %r is open from somewhere else (%s); not touching it' % (name, full))
+        raise Refused('a presentation named %r is open but cannot be confirmed as this deck (%s); '
+                      'not touching it' % (name, full))
     return None
 
 
@@ -163,30 +195,57 @@ def begin(deck, work, ppt, settle=SETTLE_AFTER_CLOSE):
     return backup, bool(name)
 
 
+def _must_be_untouched(deck, state, ppt):
+    if find_open(ppt, deck):
+        raise Refused('the deck is open in PowerPoint again; it may be being edited. Run begin again and rebuild')
+    if digest(deck) != state['sha256']:
+        raise Refused('the deck on disk changed since begin; keep those edits: run begin again and rebuild')
+
+
+def replace_atomically(deck, new, state, ppt):
+    """Write NEW beside the deck, verify it, check the deck again, then swap it in.
+
+    Until the swap the deck is untouched, so a failure or an interruption leaves it as it was.
+    """
+    fd, name = tempfile.mkstemp(prefix='.%s.' % deck.stem, suffix='.installing', dir=deck.parent)
+    os.close(fd)
+    staged = Path(name)
+    try:
+        # cp -p carries permissions and extended attributes over; then only the content changes
+        subprocess.run(['cp', '-p', str(deck), str(staged)], check=True, capture_output=True, timeout=120)
+        shutil.copyfile(new, staged)
+        with open(staged, 'rb+') as handle:
+            os.fsync(handle.fileno())
+        os.utime(staged)
+        check_package(staged)
+        if digest(staged) != digest(new):
+            raise Refused('the staged copy differs from NEW; the deck was not changed')
+        _must_be_untouched(deck, state, ppt)
+        os.replace(staged, deck)
+    except (OSError, subprocess.SubprocessError) as e:
+        raise Refused('install failed, the deck was not changed: %s' % e)
+    finally:
+        if staged.exists():
+            staged.unlink()
+
+
 def install(deck, new, work, ppt, slide=1, reopen=True, settle=SETTLE_BEFORE_OPEN, timeout=OPEN_TIMEOUT):
     """Return None when everything is confirmed, else a message about the unconfirmed reopen."""
     deck, work = _resolve(deck, work)
     new = Path(new).resolve()
     state_file = _state_file(work, deck)
     if not state_file.is_file():
-        raise Refused('run begin for this deck first')
+        raise Refused('run begin for this deck first (each begin allows one install)')
     state = json.loads(state_file.read_text())
     if new == deck:
         raise Refused('NEW must be a separate file')
     check_package(new)
-    if find_open(ppt, deck):
-        raise Refused('the deck is open in PowerPoint again; it may be being edited. Run begin again and rebuild')
-    if digest(deck) != state['sha256']:
-        raise Refused('the deck on disk changed since begin; keep those edits: run begin again and rebuild')
+    _must_be_untouched(deck, state, ppt)
     wanted = digest(new)
-    try:
-        shutil.copyfile(new, deck)
-        if digest(deck) != wanted:
-            raise OSError('the written file differs from NEW')
-    except OSError as e:
-        shutil.copyfile(state['backup'], deck)
-        raise Refused('install failed (%s); the backup was restored: %s' % (e, state['backup']))
-    state_file.write_text(json.dumps(dict(state, sha256=wanted)))
+    replace_atomically(deck, new, state, ppt)
+    state_file.unlink()
+    if digest(deck) != wanted:
+        return 'something else rewrote the deck right after the install; compare it with %s' % state['backup']
     if not reopen:
         return None
     try:

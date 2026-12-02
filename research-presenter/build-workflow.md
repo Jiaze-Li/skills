@@ -11,7 +11,7 @@ Use `deck_install.py` for every write to an existing deck; `DIR` is in the scrat
 2. Compare that backup with my last version. Preserve any user changes; if there is no previous baseline, the saved deck is authoritative. Build the edited file in `DIR` from this backup.
 3. Validate and audit the edited file (section 2), then `... deck_install.py install DECK.pptx NEW.pptx --work DIR --slide N`. It refuses if the deck was reopened or changed since `begin`: Jack may be editing, so tell him and start again from `begin`. N is the changed slide (the first one if several, unless he asked for another).
 
-Exit code 2 means the file is installed but reopening or navigation is unconfirmed: check and say so. To roll back, install the backup the same way. Keep backups until validation succeeds; never delete the only recovery copy. If the script cannot run, keep the same guarantees by hand or do not write the deck.
+Exit code 2 means the file is installed but reopening or navigation is unconfirmed: check and say so. Each `begin` allows one `install`; to roll back, run `begin` again and install the earlier backup. Keep backups until validation succeeds; never delete the only recovery copy. If the script cannot run, keep the same guarantees by hand or do not write the deck.
 
 **Doing the edit**
 - python-pptx does not see shapes inside `mc:AlternateContent` (native equations); use lxml or raw XML and write the zip back with every other part unchanged. A deck opened and saved by python-pptx keeps them.
