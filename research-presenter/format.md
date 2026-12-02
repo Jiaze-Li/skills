@@ -3,6 +3,7 @@
 Reference: the signed-off model slide of the current deck (usually slide 2). Match it by default. These are visual standards, not universal scientific constraints; allow a reasoned exception if clarity or the source requires it. Report material deviations. Scientific accuracy and faithful sources remain L1.
 
 ## 1. Text: sizes, kinds, fonts
+- **Explicit size:** set the intended point size on every generated or modified text/equation run, including tags, labels, captions and remarks; do not rely on inherited theme sizes. Preserve untouched user-authored runs. Verify effective size in the rendered slide and use the audit where applicable.
 - **Page title:** 28 pt, bold, black, Arial, one line, left, same position on every slide.
 - **Section tag** (e.g. "01 / MOTIVATION"): 16 pt, bold, dark blue, small orange bar to its left, same position on every slide.
 - **Two kinds of text:** decide the kind for each text before choosing its size.
@@ -36,7 +37,7 @@ Reference: the signed-off model slide of the current deck (usually slide 2). Mat
 
 ## 5. Pre-flight checklist (look at the rendered slide)
 1. Title 28 pt, one line; tag 16 pt in the standard spot.
-2. All body text ≥ 20 pt; only remarks/footer smaller (≥ 12 pt, not grey).
+2. All body text ≥ 20 pt; only remarks/footer smaller (≥ 12 pt, not grey). Check explicit sizes on changed text and equations.
 3. Layout balanced; title, text, footer inside the margin; panels not touching the slide edge; nothing clipped; visible text inside its panel.
 4. Information the audience must read inside figures is readable.
 5. Equations render (none blank); arrows centred and aligned; series items aligned on their shared element.
