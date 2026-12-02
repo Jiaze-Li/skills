@@ -33,23 +33,30 @@ Jack presents by deriving on the board. A slide carries only the skeleton: the A
 
 Starting a new deck: copy `template.pptx` to the deck's own folder and work on the copy; never edit the template. It carries the NUS master, fonts, colours, footer and five slides (title, outline, section divider, reference content slide with tag + 28 pt title + 20 pt key sentence + small remark, closing). Build new slides from its layouts ("Title Only", "Title and Content", "1_Title Slide"), duplicate the content slide per page, fill the tag with "NN / SECTION". If Jack changes the look of the template, tell him the template file is what to update.
 
-## Workflow (per slide, one at a time, never fill all slides first)
+## Workflow (build and check slide by slide; all slides of a restructure are delivered together)
 
 Jack reviews results on the slide, not drafts in chat.
-1. **Map first.** Map handnote sections to slides and follow the handnote order (his speaking order). State the mapping in one line of the report.
+0. **Story spine first (new deck or whole-deck restructure only; skip for single-slide edits).** Act as the presenter: set the audience, talk goal and one takeaway, then write the outline with a **dry-run rehearsal** — for every adjacent pair of slides, one real spoken transition and what the audience naturally asks next (see `content.md`). Fix awkward jumps yourself. For a new deck or a big restructure, pass *only* the outline and rehearsal (never the paper, response letter or raw sources) to a fresh subagent acting as an uninformed audience critic, and iterate 1–2 rounds. The spine may use only what the sources support; a missing bridge or evidence is flagged as a gap, never invented. No stopping for Jack's approval: asking for a deck or restructure authorizes building it.
+1. **Map.** Map the handnote sections (or your own spine) to slides and follow that speaking order.
 2. **Draft the whole slide in the deck:** title, native equations, key sentence, then the figure derived from the equations (what each term means physically; sign table). Plan the clicks from the story (choreography.md). No chat proposal of wording first.
 3. **Look at it** (hard rule 6), fix what you find.
-4. **Report short:** what is on the slide, which handnote section it covers, what to check (physics choices, exaggerations, anything unverified), remaining risk.
+4. **Report short** (new deck or restructure: deliver the deck together with the final outline, transitions, gaps, and physics claims to verify — both in chat and synced to `09 Talks/<deck>.md` below): what is on the slide, which handnote section it covers, what to check (physics choices, exaggerations, anything unverified), remaining risk.
 5. **Jack reviews in PowerPoint.** Before touching the deck again, read his saved version, diff against my last, keep his work.
 6. **Ask in chat only when blocked** by a product or physics decision only he can make.
 
 Figures for the slideshow: build step by step by click (first state visible, later states in one group with appear-on-click). Native shapes for simple drawing, a computed image only where a calculation is needed. A GIF is an optional extra.
 
+## Talk notes (Obsidian)
+
+- **Location:** `/Users/jack/Downloads/PhD/09 Talks/<deck_name>.md` (only this folder in the vault; never touch other vault files). If the file already exists for a different deck, add a suffix rather than overwriting.
+- **Frontmatter:** `deck` (filename + project folder; absolute path optional) and `updated`.
+- **Safe sync:** update on a new deck, restructure, or when slide order/main message changes (skip for minor layout tweaks). Read the existing `.md` first and patch only the AI-maintained sections (outline table with transitions, gaps, claims to verify); never touch `## 我的讲稿` or anything below it, and never silently drop Jack's edits (quote any overwritten line in the report).
+
 ## Permissions
 
 - **Do without asking:** small format and wording fixes, alignment, sizes, crops that remove stray fragments, title/tag style from the reference slide on a discussed slide, any change to animation (click order, effects, ungrouping a panel; granted 2026-11-01), size and position of figures, labels and signs on a discussed slide (figure first; 2026-11-02). Report what changed. Jack will widen these as the skill gets more precise; record new grants here.
 - **Division of labour (2026-11-02):** he gives the idea and holds the logic; I own details and how the slide is built (positions, sizes, colours, spacing, arrow styles, label nudges, small collisions). His hand-placed items are hints of intent, not exact positions: keep the idea, refine the numbers by eye on the render.
-- **Ask first:** content, equation chain, figures, anything he hand-edited, titles not yet approved, slides he has not discussed, changing the skill itself (needs his own words, e.g. "rewrite the skill").
+- **Ask first** (except where Step 0 authorizes a deck or restructure): content, equation chain, figures, anything he hand-edited, titles not yet approved, slides he has not discussed, changing the skill itself (needs his own words, e.g. "rewrite the skill").
 - **Never:** rebuild a figure he edited; make extra check copies in his folder; invent data or citations; put a claim on a slide that the source does not support.
 
 ## Tooling notes
