@@ -1,41 +1,27 @@
-# Content: what goes on a slide
+# Content: scientific story (L2)
 
-## Message and title
-- One main message per slide, and each slide leads causally to the next.
-- The title is an informative statement or a deliberate scientific question, never a topic label ("Results" or "Beyond the linear response" is wrong; "Doping the film raises the Curie temperature" is right). Do not use a logic-chain as a title.
-- A question on a slide carries the purpose of the next section ("What is X and why does it generate Y?"), not just a request for a definition.
+## Research and scope
 
-## Text rule
-- Text appears only if it adds information the equation does not show, or if it is the one key message of the slide.
-- Do not label what an equation obviously is ("this is the anomalous velocity").
-- Do not put speaking text on the slide. The derivation is spoken or done on the board.
-- Definitions that the audience may forget (e.g. the k-integral) go small, at the side.
+Establish the audience's prior knowledge, talk purpose, core question and takeaway. Use Jack's handnotes and confirmed reasoning as the primary intent; research the relevant scientific literature and evidence as needed. Separate what is established, inferred, hypothetical or unverified. A representation discovery may motivate a content change, but do not silently override approved physics.
 
-## Equation chain
-- Show the skeleton A → B → C with the key equations only; the full derivation lives in the handnote.
-- Show the power of the driving variable where it matters (∝ E, ∝ E³).
+## Message and reasoning
 
-## Figures act out the equations
-- The picture visualizes the slide's equation chain term by term. Read the equations first, then draw each term as a physical element.
-- Show the real device in 3D (e.g. a cross-shaped Hall bar on a substrate), not a flat sketch. Use several particles with trajectories, not one dot with arrows.
-- Reuse equation symbols as labels (E, Ω, j_H, v_H).
-- Compute before drawing: write a sign table (E, Ω, k̇, drift velocity, anomalous velocity, current) with components, draw from the table, then check each arrow in the rendered slide against it. Electrons move opposite to the current; label them e⁻.
-- Do not invent the story from a generic template; infer it from the equations or ask.
-- Real data (a measured curve, a paper figure) is welcome when it makes the slide denser and more convincing. Record its source; never invent or alter data.
+- Default to one main message per slide. Use an informative title or deliberate scientific question rather than a generic topic label; exceptions such as section dividers are natural.
+- Build a coherent scientific argument. For a derivation, show the essential A → B → C chain, key equations and relevant powers of the driving variable; leave full derivations to the handnotes or speech when appropriate.
+- Equation-first is a reasoning preference for mathematical mechanisms, not a requirement that every slide contain equations or a fixed layout. Evidence-led slides may start with the data.
+- Text should convey information the equation, figure or speech does not already convey. Keep essential definitions available where they are needed.
+- Allocate time and depth to the hardest or most important ideas, not uniformly by slide.
 
-## Claims and honesty
-- Keep citations, conditions and axis definitions accurate. If the paper text was not read, say so.
-- Observation is not identification (a signal alone does not prove a mechanism); say what assumptions an attribution relies on.
-- Necessary is not sufficient (e.g. broken symmetry permits, does not guarantee).
-- Do not present approximations as exact (e.g. a distribution correction is not a rigid shift).
+## Scientific integrity (L1)
 
-## Story spine (new deck or whole-deck restructure)
-- Derive the structure from the audience, talk goal (propose a problem, present own work, answer reviewers, survey a field), and one takeaway — never force a fixed template.
-- **One rule for deck logic:** at the end of every slide, the audience naturally asks the question that the next slide answers. If the spoken transition reduces to "also / next we show…", the logic is broken — reorder, merge, or add the missing bridge.
-- **Rehearsal is the check:** leave a checkable artifact in the outline — one real spoken transition and the audience's next question between every adjacent pair of slides. When using a critic subagent, pass *only* the outline and rehearsal (never source papers or response letters) so it cannot mentally fill in missing context.
-- Time and depth follow difficulty: give the hardest intuition the most room.
+- Keep citations, conditions, axes and claims accurate; distinguish observation from mechanism identification, necessary from sufficient conditions, approximation from exact result. State assumptions and flag unsupported bridges.
+- Do not invent data or sources. Verify external evidence against the original source and disclose what was not read or verified; do not present unverified material as established fact.
+- Preserve distinctions between physical quantities, response orders and sign conventions. For a directional figure use the equation-derived sign check in representation.md.
 
-## Figures that show an effect, not only an equation term (2026-11-02)
-- A correction term often integrates to zero and is drawn as a signed (red/blue) map. Red/blue is easily read as an unrelated binary (e.g. spin up/down) and does not show what the term does. Draw the effect instead: the original shape dashed, the changed shape solid, an arrow for the change.
-- A total built from an exact solution contains all orders; do not label it as the sum of the first terms only. Use an arrow, not =, between "terms + higher orders" and the total.
-- When a parameter is exaggerated for visibility, say so on the figure. Draw small displacement arrows thick.
+## Rehearsal I — before building
+
+For a new deck or substantial restructure, simulate the talk as the presenter. In the single slide-by-slide outline, record a real spoken transition and the natural audience question between adjacent slides. Check whether prior slides provide the knowledge needed for later claims; repair missing steps, redundant slides and awkward jumps. A transition that is merely "also / next" is a signal to investigate, not a ban on legitimate parallel comparisons or section changes.
+
+A fresh audience critic can help with a difficult or high-stakes talk: supply only the outline, transitions and intended audience background, not raw sources or hidden future explanations. Treat its feedback as a diagnostic, not evidence of scientific correctness or a mandatory approval. Iterate only to resolve significant issues.
+
+The outline is a living design artifact shared with representation.md and build-workflow.md. It can be brief: slide message, key scientific reasoning/evidence, transition; later add expression choices, sources, click intent and material gaps. Do not generate separate paperwork for each stage.
