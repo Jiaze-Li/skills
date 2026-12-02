@@ -19,10 +19,20 @@ Exit code 2 means the file is installed but reopening or navigation is unconfirm
 - python-pptx does not see shapes inside `mc:AlternateContent` (native equations); use lxml or raw XML and write the zip back with every other part unchanged. A deck opened and saved by python-pptx keeps them.
 - New shapes go last in the shape tree (earlier ones hide under later filled boxes).
 - For an editable 3D device illustration, use a simple oblique projection of the device and substrate as freeform faces, flat shading, no outlines, and group the faces so the object moves as one. Use this technique when a 3D representation is appropriate; it is not a required representation.
-- Native equation: `a14:m` inside `mc:AlternateContent` (Choice requires `a14`, Fallback a plain text box). An equation-only paragraph needs the `m:oMathPara` wrapper or nothing renders. Some math-italic Greek (𝜔) renders blank: use the plain letter.
+- Native equations: use `equation_builder.py` to generate `mc:AlternateContent` (`a14:m` Choice + Fallback) with explicit size/colour propagation. Pass plain Greek letters (e.g. `ω`, not `𝜔` which renders blank in Mac Cambria Math), and match how earlier slides typeset the same quantity.
+  ```python
+  import equation_builder as eb
+  expr = [
+      eb.subsup("E", "y", eb.group(eb.op("3"), "ω")),
+      eb.op(" ∝ "),
+      eb.integral(eb.group(eb.frac(eb.op("∂"), eb.group(eb.op("∂"), eb.sub("k", "x"))),
+                  eb.sub("f", eb.op("0")), eb.op(" "), eb.sub("Ω", eb.group("n", eb.op(","), "c"), color="E97132")), lower="BZ"),
+  ]  # also: sup, summation, delim, hat, bar, vec_arrow, vec("j"), text_run("...")
+  new_xml, sid = eb.append_equation_to_slide_xml(slide_xml, expr, x=800000, y=2200000, cx=8000000, cy=1000000, size_pt=24, color="000000")
+  # or eb.patch_slide_in_pptx(src, dst, slide_number, mutator)
+  ```
 - Replace text by exact match and assert the match count first.
 - Picture: `add_picture` (gets the relationship right), then move into a group if needed. Write computed images to the scratchpad, never into Jack's folder.
-- Equations from structure helpers (sub, sup, subsup, bar, delimiters, big operators), never symbol + index concatenated; one colour on every run. Before installing, copy how an earlier slide builds the same quantity. The audit fails on baseline-typed indices, index packed into a symbol run, script colour ≠ base colour.
 - EMF figures: render with Quick Look (`qlmanage -t -s 4000`), crop, insert the PNG (format.md).
 - Animated figures: mp4 (H.264, yuv420p) via `add_movie` with a poster frame, not GIF; text inside the video ≥ 14 pt at slide size. Details in choreography.md.
 

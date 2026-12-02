@@ -1,0 +1,230 @@
+"""Offline regression tests for equation_builder.py."""
+from pathlib import Path
+import importlib.util
+import subprocess
+import sys
+import tempfile
+import unittest
+import xml.etree.ElementTree as ET
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+
+def _load(name: str):
+    spec = importlib.util.spec_from_file_location(name, ROOT / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+eb = _load("equation_builder")
+
+M = f"{{{eb.NS_M}}}"
+A = f"{{{eb.NS_A}}}"
+A14 = f"{{{eb.NS_A14}}}"
+MC = f"{{{eb.NS_MC}}}"
+P = f"{{{eb.NS_P}}}"
+
+
+def _minimal_pptx(path: Path, *, with_timing: bool = False) -> None:
+    ns = (
+        f'xmlns:a="{eb.NS_A}" xmlns:p="{eb.NS_P}" xmlns:r="{eb.NS_R}" '
+        f'xmlns:mc="{eb.NS_MC}" xmlns:a14="{eb.NS_A14}" xmlns:m="{eb.NS_M}"'
+    )
+    timing = (
+        '<p:timing><p:tnLst><p:par><p:cTn id="1" dur="indefinite" nodeType="tmRoot">'
+        '<p:childTnLst><p:seq concurrent="1" nextAc="seek"><p:cTn id="2" dur="indefinite" nodeType="mainSeq">'
+        '<p:childTnLst><p:par><p:cTn id="3" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst>'
+        '<p:childTnLst><p:par><p:cTn id="4" presetID="10" presetClass="entr" presetSubtype="0" '
+        'fill="hold" nodeType="clickEffect"><p:stCondLst><p:cond delay="0"/></p:stCondLst>'
+        '<p:childTnLst><p:set><p:cBhvr><p:cTn id="5" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/>'
+        '</p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="2"/></p:tgtEl></p:cBhvr></p:set>'
+        '</p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:seq>'
+        '</p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>'
+        if with_timing
+        else ""
+    )
+    slide_xml = (
+        f"<p:sld {ns}><p:cSld><p:spTree>"
+        "<p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>"
+        "<p:grpSpPr/>"
+        '<p:sp><p:nvSpPr><p:cNvPr id="2" name="ExistingBox"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>'
+        '<p:spPr><a:xfrm><a:off x="600000" y="1600000"/><a:ext cx="3000000" cy="600000"/></a:xfrm>'
+        '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>'
+        '<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr sz="2000">'
+        '<a:solidFill><a:srgbClr val="000000"/></a:solidFill>'
+        '<a:latin typeface="Arial"/></a:rPr><a:t>Keep me</a:t></a:r></a:p></p:txBody></p:sp>'
+        f"</p:spTree></p:cSld>{timing}</p:sld>"
+    )
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr(
+            "ppt/presentation.xml",
+            f'<p:presentation {ns}><p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst></p:presentation>',
+        )
+        z.writestr(
+            "ppt/_rels/presentation.xml.rels",
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Id="rId1" Target="slides/slide1.xml"/></Relationships>',
+        )
+        z.writestr("ppt/slides/slide1.xml", slide_xml)
+
+
+class EquationBuilderTests(unittest.TestCase):
+    def test_representative_research_notations_and_style_propagation(self):
+        # E_y^{3ω}
+        e_y_3w = eb.subsup("E", "y", eb.group(eb.op("3"), "ω"))
+        # Ω_{n,c} in orange
+        omega_nc = eb.sub("Ω", eb.group("n", eb.op(","), "c"), color="#E97132")
+        # Partial derivative fraction ∂f_n / ∂k_x
+        partial_frac = eb.frac(
+            eb.group(eb.op("∂"), eb.sub("f", "n")),
+            eb.group(eb.op("∂"), eb.sub("k", "x")),
+        )
+        # Integral with nested sub/sup and vector
+        integ = eb.integral(
+            eb.group(eb.sub("f", eb.op("0")), "Ω", eb.op(" d"), eb.vec("k")),
+            lower="BZ",
+        )
+        # Sum with limits
+        total = eb.summation(
+            eb.sub(eb.vec("j"), "n"),
+            lower=eb.group("n", eb.op("="), eb.op("1")),
+            upper=eb.op("∞"),
+        )
+        # Hat, bar, vec_arrow, delimiter
+        decorated = eb.delim(
+            eb.hat("H"),
+            eb.bar("v"),
+            eb.vec_arrow("r"),
+            beg="[",
+            end="]",
+            sep=",",
+        )
+
+        om = eb.build_omath(
+            e_y_3w,
+            eb.op(" ∝ "),
+            omega_nc,
+            eb.op(" + "),
+            partial_frac,
+            eb.op(" + "),
+            integ,
+            eb.op(" + "),
+            total,
+            eb.op(" + "),
+            decorated,
+            size_pt=24,
+            color="000000",
+        )
+
+        self.assertEqual(om.tag, f"{M}oMath")
+        self.assertIsNotNone(om.find(f".//{M}sSubSup"))
+        self.assertIsNotNone(om.find(f".//{M}f"))
+        self.assertGreaterEqual(len(om.findall(f".//{M}nary")), 2)
+        self.assertIsNotNone(om.find(f".//{M}d"))
+        self.assertGreaterEqual(len(om.findall(f".//{M}acc")), 2)
+        self.assertIsNotNone(om.find(f".//{M}bar"))
+
+        # All runs carry explicit size 2400 and Cambria Math font
+        for m_r in om.findall(f".//{M}r"):
+            a_rpr = m_r.find(f"{A}rPr")
+            self.assertIsNotNone(a_rpr)
+            self.assertEqual(a_rpr.get("sz"), "2400")
+            self.assertEqual(a_rpr.find(f"{A}latin").get("typeface"), "Cambria Math")
+
+        # Term-level color override propagates to base AND subscript of Ω_{n,c}
+        sub_el = om.findall(f".//{M}sSub")[0]
+        colors = [c.get("val") for c in sub_el.findall(f".//{A}srgbClr")]
+        self.assertTrue(colors)
+        self.assertTrue(all(c == "E97132" for c in colors))
+
+        # Vector bold-italic style present
+        stys = [s.get(f"{M}val") for s in om.findall(f".//{M}sty")]
+        self.assertIn("bi", stys)
+        self.assertIn("p", stys)
+
+    def test_alternate_content_packaging_and_slide_audit(self):
+        eq_expr = [
+            eb.sub(eb.vec("j"), "y"),
+            eb.op(" = "),
+            eb.integral(
+                eb.group(
+                    eb.frac(eb.op("∂"), eb.group(eb.op("∂"), eb.sub("k", "x"))),
+                    eb.sub("f", eb.op("0")),
+                    eb.op(" "),
+                    eb.sub("Ω", eb.group("n", eb.op(","), "c")),
+                ),
+                lower="BZ",
+            ),
+            eb.op(" "),
+            eb.sup(eb.vec("E"), eb.group(eb.op("3"), "ω")),
+        ]
+
+        with tempfile.TemporaryDirectory() as td:
+            src = Path(td) / "src.pptx"
+            dst = Path(td) / "dst.pptx"
+            _minimal_pptx(src, with_timing=True)
+
+            def mutator(slide_xml: bytes) -> bytes:
+                out, sid = eb.append_equation_to_slide_xml(
+                    slide_xml,
+                    eq_expr,
+                    name="EqMain",
+                    x=1000000,
+                    y=2500000,
+                    cx=6000000,
+                    cy=900000,
+                    size_pt=24,
+                    color="1F4E79",
+                )
+                self.assertEqual(sid, 3)
+                return out
+
+            eb.patch_slide_in_pptx(str(src), str(dst), 1, mutator)
+
+            proc = subprocess.run(
+                [sys.executable, str(ROOT / "audit_deck.py"), str(dst), "1"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stdout + proc.stderr)
+            self.assertIn("0 problem(s)", proc.stdout)
+
+            with zipfile.ZipFile(dst, "r") as z:
+
+                root = ET.fromstring(z.read("ppt/slides/slide1.xml"))
+                ac = root.find(f".//{MC}AlternateContent")
+                self.assertIsNotNone(ac)
+                choice = ac.find(f"{MC}Choice")
+                fb = ac.find(f"{MC}Fallback")
+                self.assertIsNotNone(choice)
+                self.assertIsNotNone(fb)
+                self.assertEqual(choice.get("Requires"), "a14")
+                self.assertEqual(
+                    choice.find(f".//{P}cNvPr").get("id"),
+                    fb.find(f".//{P}cNvPr").get("id"),
+                )
+                self.assertIsNotNone(choice.find(f".//{A14}m/{M}oMathPara/{M}oMath"))
+                # Existing timing target spid="2" preserved
+                tgt = root.find(f".//{P}timing//{P}spTgt")
+                self.assertIsNotNone(tgt)
+                self.assertEqual(tgt.get("spid"), "2")
+
+    def test_explicit_validation_errors(self):
+        with self.assertRaises(ValueError):
+            eb.build_equation_paragraph(eb.r("x"), para_align="c")
+        with self.assertRaises(ValueError):
+            eb.build_omath_para(eb.r("x"), align="ctr")
+        with self.assertRaises(ValueError):
+            eb.r("x", color="not-a-color")
+        with self.assertRaises(ValueError):
+            eb.r("x", size_pt=0)
+        with self.assertRaises(TypeError):
+            eb.sub("x", 123)  # type: ignore[arg-type]
+        with self.assertRaises(ValueError):
+            eb.delim()
+
+
+if __name__ == "__main__":
+    unittest.main()
