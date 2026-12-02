@@ -18,7 +18,7 @@ Exit code 2 means the file is installed but reopening or navigation is unconfirm
 **Doing the edit**
 - python-pptx does not see shapes inside `mc:AlternateContent` (native equations); use lxml or raw XML and write the zip back with every other part unchanged. A deck opened and saved by python-pptx keeps them.
 - New shapes go last in the shape tree (earlier ones hide under later filled boxes).
-- Native equations: use `equation_builder.py` to generate `mc:AlternateContent` (`a14:m` Choice + Fallback) with explicit size/colour. Pass plain Greek letters (`ω`, not `𝜔`, which renders blank in Mac Cambria Math). A bare string is math italic: wrap operators, numbers and word labels (OH, eff, BZ) in `op()`.
+- Native equations: use `equation_builder.py` to generate `mc:AlternateContent` (`a14:m` Choice + Fallback) with explicit size/colour. Pass plain Greek letters (`ω`); math-alphanumeric Greek (`𝜔`) can render blank in Mac Cambria Math and the builder rejects it. A bare string is math italic: wrap operators, numbers and word labels (OH, eff, BZ) in `op()`.
   - Nodes: `r(t)`, `op(t)`, `vec(t)`, `text_run(t)`, `group(*items)`, `sub(base, sub)`, `sup(base, sup)`, `subsup(base, sub, sup)`, `frac(num, den)`, `integral(body, lower=, upper=)`, `summation(body, lower=, upper=)`, `delim(*items, beg="(", end=")")`, `hat(base)`, `bar(base)`, `vec_arrow(base)`; each takes `size_pt=` and `color=`.
   - There is no helper for replacing an existing equation or placing one inside a text paragraph.
   ```python

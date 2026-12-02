@@ -15,6 +15,7 @@ from dataclasses import dataclass, replace
 import os
 from pathlib import Path
 import re
+import unicodedata
 from typing import Iterable, Sequence
 import xml.etree.ElementTree as ET
 import zipfile
@@ -34,6 +35,8 @@ _VALID_OMATH_JC = {"left", "center", "right", "centerGroup"}
 _VALID_FRAC_TYPES = {"bar", "skw", "lin", "noBar"}
 _VALID_LIM_LOCS = {"subSup", "undOvr"}
 _HEX_COLOR_RE = re.compile(r"^[0-9A-Fa-f]{6}$")
+# Greek in the Mathematical Alphanumeric Symbols block (bold, italic, ... variants).
+_MATH_ALNUM_GREEK_RE = re.compile("[\U0001D6A8-\U0001D7CB]")
 
 # Register common PowerPoint/OMML prefixes so serialized XML stays clean and
 # recognizable to PowerPoint and xml/lxml parsers.
@@ -177,6 +180,13 @@ class Run(MathNode):
     def __post_init__(self) -> None:
         if not isinstance(self.text, str):
             raise TypeError(f"Run text must be str, got {type(self.text).__name__}")
+        bad = _MATH_ALNUM_GREEK_RE.search(self.text)
+        if bad:
+            raise ValueError(
+                f"math-alphanumeric Greek U+{ord(bad.group()):04X} can render blank; "
+                f"pass the plain letter {unicodedata.normalize('NFKC', bad.group())!r} "
+                "and set italic/bold with r() or vec()"
+            )
         if self.sty not in _VALID_STYLES:
             raise ValueError(f"invalid OMML style {self.sty!r}; expected one of {sorted(_VALID_STYLES)}")
         if self.color is not None:
@@ -1009,9 +1019,17 @@ def patch_slide_in_pptx(
     if slide_number < 1 or slide_number > len(parts):
         raise IndexError(f"slide_number {slide_number} out of range 1..{len(parts)}")
     target_part = parts[slide_number - 1]
-    with zipfile.ZipFile(src_path, "r") as zin, zipfile.ZipFile(dst_path, "x") as zout:
-        for info in zin.infolist():
-            data = zin.read(info.filename)
-            if info.filename == target_part:
-                data = mutator(data)
-            zout.writestr(info, data)
+    with zipfile.ZipFile(src_path, "r") as zin:
+        # Mutate before creating dst, so a rejected edit leaves no candidate behind.
+        patched = mutator(zin.read(target_part))
+        if not isinstance(patched, bytes):
+            raise TypeError(f"mutator must return bytes, got {type(patched).__name__}")
+        zout = zipfile.ZipFile(dst_path, "x")  # raises before the cleanup below if dst exists
+        try:
+            with zout:
+                for info in zin.infolist():
+                    data = patched if info.filename == target_part else zin.read(info.filename)
+                    zout.writestr(info, data)
+        except BaseException:
+            dst_path.unlink(missing_ok=True)
+            raise
