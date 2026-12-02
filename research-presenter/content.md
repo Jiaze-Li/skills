@@ -29,9 +29,10 @@
 - Necessary is not sufficient (e.g. broken symmetry permits, does not guarantee).
 - Do not present approximations as exact (e.g. a distribution correction is not a rigid shift).
 
-## Story shape
-- Experimental puzzle → mechanism → measurement → return to the same experiment and interpret it.
-- Open with the paper's observation and raise the questions, but do not answer them early.
+## Story spine (new deck or whole-deck restructure)
+- Derive the structure from the audience, talk goal (propose a problem, present own work, answer reviewers, survey a field), and one takeaway — never force a fixed template.
+- **One rule for deck logic:** at the end of every slide, the audience naturally asks the question that the next slide answers. If the spoken transition reduces to "also / next we show…", the logic is broken — reorder, merge, or add the missing bridge.
+- **Rehearsal is the check:** leave a checkable artifact in the outline — one real spoken transition and the audience's next question between every adjacent pair of slides. When using a critic subagent, pass *only* the outline and rehearsal (never source papers or response letters) so it cannot mentally fill in missing context.
 - Time and depth follow difficulty: give the hardest intuition the most room.
 
 ## Figures that show an effect, not only an equation term (2026-11-02)
