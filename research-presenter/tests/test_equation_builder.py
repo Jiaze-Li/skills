@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import xml.etree.ElementTree as ET
 import zipfile
 
@@ -312,6 +313,46 @@ class EquationBuilderTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 eb.patch_slide_in_pptx(str(src), str(dst), 1, lambda b: b)
             self.assertEqual(dst.read_bytes(), b"precious-formal-deck")
+
+    def test_patch_slide_in_pptx_failing_mutator_leaves_no_candidate(self):
+        with tempfile.TemporaryDirectory() as td:
+            src = Path(td) / "src.pptx"
+            dst = Path(td) / "candidate.pptx"
+            _minimal_pptx(src)
+
+            def boom(_xml):
+                raise ValueError("bad equation")
+
+            with self.assertRaises(ValueError):
+                eb.patch_slide_in_pptx(str(src), str(dst), 1, boom)
+            self.assertFalse(dst.exists())
+            # returning the (bytes, shape_id) tuple is rejected before any file is written
+            with self.assertRaises(TypeError):
+                eb.patch_slide_in_pptx(str(src), str(dst), 1, lambda b: (b, 2))
+            self.assertFalse(dst.exists())
+            eb.patch_slide_in_pptx(str(src), str(dst), 1, lambda b: b)
+            self.assertTrue(zipfile.is_zipfile(dst))
+
+    def test_patch_slide_in_pptx_removes_partial_candidate_on_write_error(self):
+        with tempfile.TemporaryDirectory() as td:
+            src = Path(td) / "src.pptx"
+            dst = Path(td) / "candidate.pptx"
+            _minimal_pptx(src)
+            with mock.patch.object(zipfile.ZipFile, "writestr", side_effect=OSError("disk full")):
+                with self.assertRaises(OSError):
+                    eb.patch_slide_in_pptx(str(src), str(dst), 1, lambda b: b)
+            self.assertFalse(dst.exists())
+
+    def test_math_alphanumeric_greek_is_rejected(self):
+        # italic omega, bold capital omega, bold-italic omega, italic pi symbol variant
+        for ch in ("\U0001D714", "\U0001D6C0", "\U0001D74E", "\U0001D71B"):
+            with self.assertRaisesRegex(ValueError, "plain"):
+                eb.r(ch)
+            with self.assertRaisesRegex(ValueError, "plain"):
+                eb.sub("E", "x" + ch)
+        # plain Greek, Latin math letters and h-bar stay accepted
+        for ok in ("\u03c9", "\u03a9", "\U0001D452", "\u0127"):
+            eb.r(ok)
 
     def test_a14_custom_prefix_requires_and_extlst_insertion_order(self):
         slide_xml = (

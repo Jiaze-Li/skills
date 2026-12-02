@@ -25,3 +25,7 @@ For a new deck or substantial restructure, simulate the talk as the presenter. I
 A fresh audience critic can help with a difficult or high-stakes talk: supply only the outline, transitions and intended audience background, not raw sources or hidden future explanations. Treat its feedback as a diagnostic, not evidence of scientific correctness or a mandatory approval. Iterate only to resolve significant issues.
 
 The outline is a living design artifact shared with representation.md and build-workflow.md. It can be brief: slide message, key scientific reasoning/evidence, transition; later add expression choices, sources, click intent and material gaps. Do not generate separate paperwork for each stage.
+
+## Talk notes (Obsidian)
+
+For a new deck, restructure, or changed slide order/main message, sync the single design outline to `/Users/jack/Downloads/PhD/09 Talks/<deck_name>.md`; do not access other vault files for this operation. If that name belongs to another deck, use a suffix. Frontmatter: deck (filename + project folder; absolute path optional), updated. Read existing notes first and patch only AI-maintained sections (outline, transitions, representation/source notes, gaps, claims to verify); never touch `## 我的讲稿` or anything below it, or silently drop Jack's edits (report any overwritten user line). Skip sync for minor layout changes. If the vault is inaccessible, deliver the outline with the deck or in chat and disclose that it was not synced.

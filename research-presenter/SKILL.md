@@ -22,12 +22,12 @@ The agent owns research, representation, implementation and ordinary design deci
 
 For a new deck or major restructure, use these steps, revisiting earlier decisions if discoveries warrant it. For a local edit, use only the affected steps; simple formatting changes need no research or rehearsal of the whole talk.
 
-1. **Research and content:** understand the audience, goal, handnotes and relevant evidence; establish the scientific story and slide-level messages (content.md).
-2. **Rehearsal I:** simulate the spoken transitions and audience questions before building; fix missing bridges. A fresh audience critic is optional for a difficult or important talk.
-3. **Representation:** actively explore how to convey each significant idea; search relevant scientific resources when they may improve understanding or evidence, consider original computation/drawing, select the strongest approach, and record the essential design intent (representation.md). No prescribed medium or fixed search quota.
-4. **Build:** use the template/current deck and relevant technical references. Build and check slide by slide; deliver the whole requested restructure together. Do not require Jack to approve intermediate design drafts.
-5. **Rehearsal II:** combine the intended spoken explanation with actual static renders and, for animated slides, inspect the animation structure and intended click states. Detect major gaps between story and presentation; improve them. Prefer non-disruptive checks; do not enter or operate live PowerPoint slideshow mode for validation unless Jack explicitly requests it. Record observed versus inferred states and any playback left for Jack (build-workflow.md).
-6. **Deliver:** check scientific claims, basic usability, editable content and file integrity. Stop when the deck is a usable foundation; leave optional polishing and unresolved scientific choices to Jack. Report remaining risks and unverified items briefly, in his language.
+1. **Research and content:** audience, goal, handnotes, evidence; scientific story and slide messages (content.md).
+2. **Rehearsal I:** simulate transitions and audience questions before building (content.md).
+3. **Representation:** explore how to convey each significant idea and record the design intent (representation.md).
+4. **Build:** from the template/current deck, slide by slide; deliver the whole requested restructure together, with no approval of intermediate drafts.
+5. **Rehearsal II:** check the story against actual renders and animation structure, without taking over the desktop (build-workflow.md).
+6. **Deliver:** check claims, usability, editable content and file integrity; report remaining risks and unverified items briefly, in his language. Stop at a usable foundation.
 
 Maintain one evolving slide-by-slide design outline for new decks/major restructures, not separate research, design and review reports. It captures the story, significant representation choices and sources, transitions and meaningful click order, and material verification gaps. For small edits, a short working note is sufficient.
 
@@ -61,7 +61,7 @@ Copy template.pptx into the project folder; never edit the template. It carries 
 
 ## Talk notes (Obsidian)
 
-For a new deck, restructure, or changed slide order/main message, sync the single design outline to `/Users/jack/Downloads/PhD/09 Talks/<deck_name>.md`; do not access other vault files for this operation. If that name belongs to another deck, use a suffix. Frontmatter: deck (filename + project folder; absolute path optional), updated. Read existing notes first and patch only AI-maintained sections (outline, transitions, representation/source notes, gaps, claims to verify); never touch `## 我的讲稿` or anything below it, or silently drop Jack's edits (report any overwritten user line). Skip sync for minor layout changes. If the vault is inaccessible, deliver the outline with the deck or in chat and disclose that it was not synced.
+For a new deck, restructure, or changed slide order/main message, sync the design outline to Jack's vault following content.md (Talk notes); skip for minor layout changes.
 
 ## Maintenance
 
