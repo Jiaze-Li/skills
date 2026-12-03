@@ -4,21 +4,29 @@
 usage:
   python3 deck_install.py begin   DECK.pptx --work DIR
   python3 deck_install.py install DECK.pptx NEW.pptx --work DIR [--slide N | --no-reopen]
+  python3 deck_install.py finish  DECK.pptx --work DIR
 
 begin    closes this deck (saving) if it is open, then backs up the saved file into DIR.
-         Build the edited file from that backup, never from an older copy.
+         Build the edited file from that backup, never from an older copy. After an earlier
+         install it also lists the package parts that changed since then.
 install  atomically replaces DECK with NEW only if DECK is closed and unchanged since
          begin, waits, reopens it and goes to slide N. Each begin allows one install.
-         To roll back, run begin again and install the earlier backup.
+         To roll back, run begin again and install the earlier backup. A confirmed write
+         deletes NEW (if it is inside DIR) and every backup except the one from this begin.
+finish   run at delivery: deletes DIR with everything in it, backup included, so the deck
+         is the only copy left. Refuses while a file inside DIR is open in PowerPoint.
 
 The last check and the replacement are separate steps, so a write by someone else in the
 instant between them (for example a OneDrive sync) cannot be ruled out; the backup stays.
 
-DIR is a scratch directory outside the deck's folder. Backups are never overwritten.
+DIR is a scratch directory outside the deck's folder, used for this one deck: it must be
+new, empty or already made by begin. Put every intermediate file there. Backups are never
+overwritten.
 Exit code: 0 done; 1 refused or failed (read the message); 2 installed, but reopening or
 navigation could not be confirmed.
 """
 import argparse
+import glob
 import hashlib
 import json
 import os
@@ -37,6 +45,7 @@ from urllib.parse import unquote
 SETTLE_AFTER_CLOSE = 3      # seconds for PowerPoint / OneDrive to finish writing
 SETTLE_BEFORE_OPEN = 15     # seconds before reopening, so no stale in-memory copy wins
 OPEN_TIMEOUT = 30
+MARKER = '.deck-work.json'  # marks a DIR that begin owns, so finish may delete it
 ACCOUNTS_FILE = Path.home() / '.config' / 'research-presenter' / 'onedrive-accounts.json'
 ACCOUNT_PREFIX = re.compile(r'https://(?:[\w-]+-my\.sharepoint\.com/personal/[^/]+/Documents|d\.docs\.live\.net/[^/]+)/')
 
@@ -186,8 +195,76 @@ def _resolve(deck, work):
     return deck, work
 
 
+def _owner(work):
+    """The deck that work directory belongs to, or None if begin did not make it."""
+    marker = work / MARKER
+    if not marker.is_file():
+        return None
+    try:
+        return json.loads(marker.read_text())['deck']
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        raise Refused('cannot read %s: %s' % (marker, e))
+
+
+def _check_work(deck, work):
+    if not work.exists():
+        return
+    owner = _owner(work)
+    if owner is None and any(work.iterdir()):
+        raise Refused('--work must be a new or empty directory, or one made by begin: %s' % work)
+    if owner not in (None, str(deck)):
+        raise Refused('--work %s belongs to another deck: %s' % (work, owner))
+
+
+def _parts(path):
+    with zipfile.ZipFile(path) as z:
+        return {n: hashlib.sha256(z.read(n)).hexdigest() for n in z.namelist()}
+
+
+def _installed_file(work):
+    return work / 'installed-parts.json'
+
+
+def changed_since_install(deck, work):
+    """Parts of the saved deck that differ from the last install; None if there was none."""
+    deck, work = _resolve(deck, work)
+    record = _installed_file(work)
+    if not record.is_file():
+        return None
+    old, new = json.loads(record.read_text()), _parts(deck)
+    return sorted(n for n in old.keys() | new.keys() if old.get(n) != new.get(n))
+
+
+def _prune(deck, new, work, keep):
+    """After a confirmed write the deck holds NEW, and one earlier state is enough."""
+    pattern = '%s.backup-*.pptx' % glob.escape(deck.stem)
+    for old in work.glob(pattern):
+        if old != keep:
+            old.unlink()
+    if work in new.parents and new != keep and new.exists():
+        new.unlink()
+
+
+def finish(deck, work, ppt):
+    """Delete the work directory, recovery copy included; the deck is what remains."""
+    deck, work = _resolve(deck, work)
+    if not work.exists():
+        return
+    if _owner(work) != str(deck):
+        raise Refused('%s was not made by begin for this deck; nothing was deleted' % work)
+    check_package(deck)                                 # never drop the backup of a damaged deck
+    for name, full in ppt.presentations():
+        if full.startswith(('http://', 'https://')):
+            continue
+        local = Path(full) if full.startswith('/') else Path('/Volumes', *full.split(':'))
+        if work in local.resolve().parents:
+            raise Refused('%r is open from the work directory; close it first. Nothing was deleted' % name)
+    shutil.rmtree(work)
+
+
 def begin(deck, work, ppt, settle=SETTLE_AFTER_CLOSE):
     deck, work = _resolve(deck, work)
+    _check_work(deck, work)
     name = find_open(ppt, deck)
     if name:
         ppt.close_saving(name)
@@ -196,6 +273,7 @@ def begin(deck, work, ppt, settle=SETTLE_AFTER_CLOSE):
         time.sleep(settle)
     check_package(deck)
     work.mkdir(parents=True, exist_ok=True)
+    (work / MARKER).write_text(json.dumps({'deck': str(deck)}))
     stamp, n = time.strftime('%Y%m%d-%H%M%S'), 0
     while True:
         backup = work / ('%s.backup-%s-%d.pptx' % (deck.stem, stamp, n))
@@ -261,6 +339,8 @@ def install(deck, new, work, ppt, slide=1, reopen=True, settle=SETTLE_BEFORE_OPE
     state_file.unlink()
     if digest(deck) != wanted:
         return 'something else rewrote the deck right after the install; compare it with %s' % state['backup']
+    _installed_file(work).write_text(json.dumps(_parts(deck)))
+    _prune(deck, new, work, Path(state['backup']))
     if not reopen:
         return None
     try:
@@ -284,7 +364,7 @@ def install(deck, new, work, ppt, slide=1, reopen=True, settle=SETTLE_BEFORE_OPE
 def main(argv=None, ppt=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest='cmd', required=True)
-    for cmd in ('begin', 'install'):
+    for cmd in ('begin', 'install', 'finish'):
         p = sub.add_parser(cmd)
         p.add_argument('deck')
         if cmd == 'install':
@@ -299,6 +379,13 @@ def main(argv=None, ppt=None):
         if a.cmd == 'begin':
             backup, was_open = begin(a.deck, a.work, ppt)
             print('deck %s; backup: %s' % ('was open: saved and closed' if was_open else 'was not open', backup))
+            changed = changed_since_install(a.deck, a.work)
+            if changed is not None:
+                print('changed since the last install: %s' % (', '.join(changed) or 'nothing'))
+            return 0
+        if a.cmd == 'finish':
+            finish(a.deck, a.work, ppt)
+            print('work directory deleted')
             return 0
         warning = install(a.deck, a.new, a.work, ppt, slide=a.slide, reopen=not a.no_reopen)
     except (Refused, subprocess.TimeoutExpired) as e:
