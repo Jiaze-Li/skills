@@ -5,15 +5,15 @@
 Use the chosen slide message, representation and speaking sequence, not a fixed layout recipe. For local edits work within the discussed scope. Reuse the approved frame (tag, title, footer and page number) from the current deck or template. Apply format.md; use native editable equations and shapes where suitable. Place central visual information at a useful readable size, then arrange text, labels and other elements. For relevant animation use the click intent in representation.md and implementation guidance in choreography.md.
 
 ## 1. Install safely (L1)
-Use `deck_install.py` for every write to an existing deck; `DIR` is in the scratchpad.
+Use `deck_install.py` for every write to an existing deck; `DIR` is a new directory in the scratchpad, one per deck; keep every intermediate file (builds, one-slide copies, renders) inside it.
 
 1. `python3 ~/.claude/skills/research-presenter/deck_install.py begin DECK.pptx --work DIR` saves and closes this deck if it is open (never another one) and backs up the saved state.
-2. Compare that backup with my last version. Preserve any user changes; if there is no previous baseline, the saved deck is authoritative. Build the edited file in `DIR` from this backup.
+2. If `begin` lists parts changed since the last install, inspect those and preserve the user's changes; the saved deck is authoritative. Build the edited file in `DIR` from this backup.
 3. Validate and audit the edited file (section 2), then `... deck_install.py install DECK.pptx NEW.pptx --work DIR --slide N`. It refuses if the deck was reopened or changed since `begin`: Jack may be editing, so tell him and start again from `begin`. N is the changed slide (the first one if several, unless he asked for another).
 
 If a OneDrive deck is refused because its account is not registered, show Jack the reported URL and the local folder, and add the pair to the account file named in the message only after he confirms it; never guess it.
 
-Exit code 2 means the file is installed but reopening or navigation is unconfirmed: check and say so. Each `begin` allows one `install`; to roll back, run `begin` again and install the earlier backup. Keep backups until validation succeeds; never delete the only recovery copy. If the script cannot run, keep the same guarantees by hand or do not write the deck.
+Exit code 2 means the file is installed but reopening or navigation is unconfirmed: check and say so. Each `begin` allows one `install`; to roll back, run `begin` again and install the earlier backup. The script keeps one backup (the state before the latest install); do not make further copies of the deck. Delete it only through `finish` (section 5). If the script cannot run, keep the same guarantees by hand or do not write the deck.
 
 **Doing the edit**
 - python-pptx does not see shapes inside `mc:AlternateContent` (native equations); use lxml or raw XML and write the zip back with every other part unchanged. A deck opened and saved by python-pptx keeps them.
@@ -67,6 +67,6 @@ Disclose outstanding checks and significant click sequences for Jack to confirm;
 Briefly report what changed, what Jack will see, click changes, material scientific choices/gaps, deviations, and what was or was not verified. Keep the outline synced (SKILL.md). After a stale copy or failed edit, say what was restored and what is still at risk. A passing audit proves neither the science nor the rehearsal. Stop after major issues; optional polish is Jack's.
 
 ## 5. Clean up before delivery
-- Delete what this session created outside the deliverable: scratch copies, exported PNGs and screenshots, unpacked archives, helper scripts, extracted figures, copies in PowerPoint's sandbox (`~/Library/Containers/com.microsoft.Powerpoint/Data/`). Look at each target before `rm`: a file that predates the session is not mine. Check the deck folder for extra copies; never delete live Office lock files.
-- Close only auxiliary presentations this session opened. By default leave the edited original open and in front on the changed slide (section 1); never close, move or save unrelated windows.
-- While work continues keep only the minimum (build script, source figures) and say so; delete those at the end.
+- Goal: of the deck, only the deck itself remains. After validation and before the report, run `... deck_install.py finish DECK.pptx --work DIR`. It deletes `DIR` including the backup. If validation failed or is still unconfirmed, keep `DIR`, say so, and run `finish` once it is settled.
+- Also delete what this session created outside `DIR` and the deliverable: scratch copies, exported PNGs and screenshots, unpacked archives, helper scripts, extracted figures, copies in PowerPoint's sandbox (`~/Library/Containers/com.microsoft.Powerpoint/Data/`). Look at each target before `rm`: a file that predates the session is not mine. Check the deck folder for extra copies; never delete live Office lock files.
+- Close only auxiliary presentations this session opened. If Jack asked to review a trial copy in PowerPoint, close and delete it as soon as he has answered, before starting other work. By default leave the edited original open and in front on the changed slide (section 1); never close, move or save unrelated windows.

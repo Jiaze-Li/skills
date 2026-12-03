@@ -254,6 +254,64 @@ class InstallTests(unittest.TestCase):
         di.install(self.deck, first, self.work, Fake(), reopen=False)
         self.assertEqual(self.deck.read_bytes(), self.old)
 
+    def backups(self):
+        return sorted(self.work.glob('*.backup-*.pptx'))
+
+    def test_only_the_latest_backup_and_no_used_candidate_remain(self):
+        for round_ in range(3):
+            backup, _ = self.begin(Fake())
+            new = self.work / 'new.pptx'
+            make(new, tuple(range(1, round_ + 3)))
+            di.install(self.deck, new, self.work, Fake(), reopen=False)
+            self.assertEqual(self.backups(), [backup])
+            self.assertFalse(new.exists())
+
+    def test_refused_install_deletes_nothing(self):
+        first, _ = self.begin(Fake())
+        second, _ = self.begin(Fake())
+        new = self.work / 'new.pptx'
+        make(new, (1, 2))
+        with self.assertRaises(di.Refused):
+            di.install(self.deck, new, self.work, Fake(self.deck))
+        self.assertEqual(self.backups(), sorted([first, second]))
+        self.assertTrue(new.exists())
+
+    def test_changes_since_last_install_are_listed(self):
+        self.begin(Fake())
+        self.assertIsNone(di.changed_since_install(self.deck, self.work))
+        self.install(Fake(), reopen=False)
+        self.assertEqual(di.changed_since_install(self.deck, self.work), [])
+        make(self.deck, (1, 2), small=(2,))
+        self.assertEqual(di.changed_since_install(self.deck, self.work), ['ppt/slides/slide2.xml'])
+
+    def test_finish_leaves_only_the_deck(self):
+        self.begin(Fake())
+        self.install(Fake(), reopen=False)
+        (self.work / 'one.pptx').write_bytes(b'x')
+        di.finish(self.deck, self.work, Fake(self.deck))
+        self.assertFalse(self.work.exists())
+        self.assertEqual(self.deck.read_bytes(), self.new.read_bytes())
+
+    def test_finish_refuses_open_copy_damaged_deck_and_foreign_directory(self):
+        backup, _ = self.begin(Fake())
+        with self.assertRaises(di.Refused):
+            di.finish(self.deck, self.work, Fake(backup))
+        self.deck.write_bytes(b'broken')
+        with self.assertRaises(di.Refused):
+            di.finish(self.deck, self.work, Fake())
+        self.assertTrue(backup.exists())
+        (self.work / di.MARKER).unlink()
+        self.deck.write_bytes(self.old)
+        with self.assertRaises(di.Refused):
+            di.finish(self.deck, self.work, Fake())
+        self.assertTrue(backup.exists())
+
+    def test_begin_refuses_a_directory_holding_other_files(self):
+        self.work.mkdir()
+        (self.work / 'keep.txt').write_text('mine')
+        with self.assertRaises(di.Refused):
+            self.begin(Fake())
+
     def test_unconfirmed_navigation_is_reported(self):
         self.begin(Fake())
         ppt = Fake()

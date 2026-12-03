@@ -44,7 +44,7 @@ Before creating or changing any actual slide, including a small figure or layout
 | `choreography.md` | Default animation style and technical implementation reference |
 | `template.pptx` | Starting a new deck |
 | `audit_deck.py` | Read-only objective checks, with known limitations |
-| `deck_install.py` | Safe close, backup, install and reopen for deck writes |
+| `deck_install.py` | Safe close, backup, install, reopen and cleanup for deck writes |
 | `equation_builder.py` | Composable native PowerPoint (OMML) equation constructors and packaging (uses `lxml`) |
 
 ## Template (L3)
@@ -53,7 +53,7 @@ Copy template.pptx into the project folder; never edit the template. It carries 
 
 ## Permissions and preservation (L1)
 
-- An existing deck is the authoritative artifact. Read its saved current state, preserve Jack's edits and retain a recoverable backup before editing. Do not open scratch/test copies in PowerPoint. Do not close unrelated presentations. Follow build-workflow.md for the safe sequence.
+- An existing deck is the authoritative artifact. Read its saved current state, preserve Jack's edits and retain a recoverable backup before editing. Do not open scratch/test copies in PowerPoint unless he asks to see one. Do not close unrelated presentations. Follow build-workflow.md for the safe sequence.
 - Do without asking: meaning-preserving wording and formatting, layout, crops that remove stray fragments, placement, sizing, styling and meaning-preserving labels, animation/click design and ordinary representation choices within the discussed scope. Jack's hand placement conveys intent, not necessarily exact coordinates; preserve that intent and his substantive contributions.
 - **Ask first** unless Jack has explicitly authorized the particular change: changing approved scientific content, equation chains, conclusions or the substance of an approved title; deleting or substantively replacing any user-authored or hand-edited content (including text, equations, figures and data); rebuilding a figure Jack personally edited; modifying slides outside the requested scope. Finding a better scientific argument or figure is a reason to propose the change, not authorization to overwrite his work. Meaning-preserving placement/style refinements on the discussed slide remain delegated. So is showing fewer panels of a figure larger when the complete figure moves to a backup slide (adding that slide included); dropping it from the deck, or rebuilding a figure Jack personally edited, still needs asking. Panel selection and relocation are delegated only when they preserve the approved scientific claim, evidential balance and material qualifications.
 - A new deck or major restructure authorizes independent content and representation design within that request, not silent reversal of explicitly confirmed physics or destruction of user work. Flag unresolved scientific choices. Otherwise proceed without an intermediate approval gate.
