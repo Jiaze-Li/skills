@@ -18,7 +18,7 @@
 
 | Skill | 职责 | 何时使用 | 入口 |
 | --- | --- | --- | --- |
-| **Research Presenter** | 按既定物理科研汇报风格制作、修改和审核幻灯片 | 准备组会、学术报告或编辑 PowerPoint 演示文稿时 | [`research-presenter/SKILL.md`](research-presenter/SKILL.md) |
+| **Research Presenter** | 按既定物理科研汇报风格制作、修改和审核幻灯片 | 准备或修改本人的组会、学术报告 deck 时（通用 PPT 任务用 pptx skill） | [`research-presenter/SKILL.md`](research-presenter/SKILL.md) |
 
 ## 新增与维护约定
 

@@ -8,6 +8,34 @@ Design boundary:
 - The caller/agent chooses mathematical meaning, notation, layout, and colors.
 - This module performs deterministic OMML/XML construction and safe slide-tree
   insertion without mutating unrelated shapes, relationships, or animations.
+
+Nodes (each also takes ``size_pt=`` and a 6-hex ``color=``, with or without ``#``;
+a bare string is a math-italic run)::
+
+    r(t, sty="i")                  # "i" | "p" | "b" | "bi"
+    op(t)                          # upright math: operators, numbers, word labels
+    text_run(t)                    # normal prose text (m:nor)
+    vec(t, italic=True)            # bold vector; italic=False for bold upright
+    group(*items)
+    sub(base, sub)   sup(base, sup)   subsup(base, sub, sup)
+    frac(num, den, kind="bar")     # "bar" | "skw" | "lin" | "noBar"
+    integral(body, lower=None, upper=None, lim_loc="subSup")
+    summation(body, lower=None, upper=None, lim_loc="undOvr")
+    delim(*items, beg="(", end=")", sep=None, grow=True)
+    hat(base)   bar(base, pos="top")   vec_arrow(base)
+
+Slides::
+
+    append_equation_to_slide_xml(xml, *lines, x=, y=, cx=, cy=, para_align="ctr",
+        omath_align="center", size_pt=24.0, color="000000", font="Cambria Math",
+        name="Equation", shape_id=None, fallback_text=None) -> (bytes, shape_id)
+        # each line is one positional argument (a list of nodes): line1, line2 -- not [line1, line2]
+        # para_align: l | ctr | r | just;  omath_align: left | center | right | centerGroup
+    patch_slide_in_pptx(src, dst, slide_number, mutate)
+        # 1-based slide_number in presentation order; mutate(bytes) -> bytes; dst must not exist
+
+Greek must be plain (``ω``); Mathematical Alphanumeric Greek (``𝜔``) is rejected
+because it can render blank in Mac Cambria Math.
 """
 from __future__ import annotations
 
@@ -1033,3 +1061,7 @@ def patch_slide_in_pptx(
         except BaseException:
             dst_path.unlink(missing_ok=True)
             raise
+
+
+if __name__ == "__main__":
+    print(__doc__)

@@ -1,4 +1,4 @@
-# Content: scientific story (L2)
+# Content: scientific story
 
 ## Research and scope
 
@@ -12,7 +12,7 @@ Establish the audience's prior knowledge, talk purpose, core question and takeaw
 - Text should convey information the equation, figure or speech does not already convey. Keep essential definitions available where they are needed.
 - Allocate time and depth to the hardest or most important ideas, not uniformly by slide.
 
-## Scientific integrity (L1)
+## Scientific integrity (hard rule)
 
 - Keep citations, conditions, axes and claims accurate; distinguish observation from mechanism identification, necessary from sufficient conditions, approximation from exact result. State assumptions and flag unsupported bridges.
 - Do not invent data or sources. Verify external evidence against the original source and disclose what was not read or verified; do not present unverified material as established fact.

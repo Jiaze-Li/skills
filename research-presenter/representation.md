@@ -1,6 +1,6 @@
-# Representation: research how to communicate (L2)
+# Representation: research how to communicate
 
-## Objective and freedom (L4)
+## Objective and freedom
 
 Given the scientific story, find the representation that makes the audience understand the relevant idea accurately, quickly and naturally. Prefer informative visual expression over redundant text, especially when it reveals a physical process, relationship or evidence. This is a direction, not a prescribed medium: a short sentence, equation, static figure, real dataset, animation or combination can be best. Do not add decoration or animation to satisfy a quota.
 
@@ -25,6 +25,6 @@ Useful examples, not compulsory formats: when depicting a physical device such a
 
 Rehearse the intended slide locally while designing: what will Jack say, what will the audience see, and what question or confusion arises? Choose a sequence that supports the reasoning. This is a design check, not a separate approval or written report.
 
-When animation helps, define the initial state and meaningful click beats in the common outline; synchronize the spoken concept, relevant equation and visual evidence. Avoid premature reveals unless intentionally posing a question. Keep stable context visible; do not animate every object. Once animation is chosen, use the established default choreography in choreography.md (L3) unless a reasoned alternative better supports the story. The choice of medium remains open; the default choreography is not a requirement to animate.
+When animation helps, define the initial state and meaningful click beats in the common outline; synchronize the spoken concept, relevant equation and visual evidence. Avoid premature reveals unless intentionally posing a question. Keep stable context visible; do not animate every object. Once animation is chosen, use the default choreography in choreography.md unless a reasoned alternative better supports the story. The choice of medium remains open; the default choreography is not a requirement to animate.
 
 After building, use Rehearsal II in build-workflow.md against actual output. If a visual or click sequence fails to help understanding, improve or simplify it. Stop when the slide communicates its intended message credibly and is ready for Jack's refinement.

@@ -1,6 +1,6 @@
 ---
 name: research-presenter
-description: Design, build, edit and check physics/research talk slides in Jack's style. Use for a new talk, a PowerPoint (.pptx) deck, a slide ("第N页"), figures, equations, animation, layout or review. Read this entry first; load the relevant references only as needed.
+description: Design, build, edit and check Jack's own physics research talks (group meeting, seminar, conference) in his style. Use for a new talk or a slide ("第N页") of such a deck: story, figures, equations, animation, layout or review. Not for generic PowerPoint tasks, standalone plots or decks that are not his research talks (use the pptx skill). Read this entry first; load references as needed.
 ---
 
 # Research Presenter
@@ -13,14 +13,12 @@ The agent owns research, representation, implementation and ordinary design deci
 
 ## Rule classes
 
-- **L1 — Hard constraints:** do not fabricate or misrepresent claims, data, sources or checks; do not silently change approved physics or lose user work. Stop the unsafe operation or withhold unsupported claims. Disclose uncertainty and material verification gaps.
-- **L2 — Required process:** accomplish the purpose of relevant design and validation steps below. Scale effort to the task; no approval gates, mandatory agent loops or quotas. If a capability is missing, use the best available evidence and disclose the limitation.
-- **L3 — Default standards:** follow the current deck/template, editable equations and visual standards in format.md. Reasoned exceptions are allowed; report material deviations, not every cosmetic choice. Scientific correctness remains L1.
-- **L4 — Design preferences:** favor intuitive visual communication, meaningful evidence, physical reasoning and concise text. Choose the representation and aesthetic details independently; do not maximize image or animation counts.
+- **Hard rules:** do not fabricate or misrepresent claims, data, sources or checks; do not silently change approved physics or lose user work (Permissions below). Stop the unsafe operation or withhold unsupported claims. Disclose uncertainty and material verification gaps.
+- **Defaults:** the current deck/template, editable equations, format.md and choreography.md; favour intuitive visuals, meaningful evidence, physical reasoning and concise text. Representation and aesthetic details are your choice; make reasoned exceptions and report material deviations, not every cosmetic choice. Do not maximize image or animation counts.
 
-## Workflow (L2)
+## Workflow
 
-For a new deck or major restructure, use these steps, revisiting earlier decisions if discoveries warrant it. For a local edit, use only the affected steps; simple formatting changes need no research or rehearsal of the whole talk.
+Achieve the purpose of each relevant step; scale effort to the task, with no approval gates, mandatory agent loops or quotas. If a capability is missing, use the best available evidence and disclose the limitation. For a new deck or major restructure, use all steps, revisiting earlier decisions if discoveries warrant it; for a local edit, only the affected ones (simple formatting needs no research or whole-talk rehearsal).
 
 1. **Research and content:** audience, goal, handnotes, evidence; scientific story and slide messages (content.md).
 2. **Rehearsal I:** simulate transitions and audience questions before building (content.md).
@@ -31,7 +29,7 @@ For a new deck or major restructure, use these steps, revisiting earlier decisio
 
 Maintain one evolving slide-by-slide design outline for new decks/major restructures, not separate research, design and review reports. It captures the story, significant representation choices and sources, transitions and meaningful click order, and material verification gaps. For small edits, a short working note is sufficient.
 
-## References (L2: load by task)
+## References (load by task)
 
 Before creating or changing any actual slide, including a small figure or layout edit, read `format.md`. Before writing a deck file, also read `build-workflow.md` and follow its safe-edit procedure. For content or representation decisions read the corresponding reference; for creating or changing animation read both `representation.md` and `choreography.md`. Do not treat reading this entry alone as sufficient for those operations. Read other references only when relevant; no need to load them for unrelated tasks.
 
@@ -45,17 +43,17 @@ Before creating or changing any actual slide, including a small figure or layout
 | `template.pptx` | Starting a new deck |
 | `audit_deck.py` | Read-only objective checks, with known limitations |
 | `deck_install.py` | Safe close, backup, install, reopen and cleanup for deck writes |
-| `equation_builder.py` | Composable native PowerPoint (OMML) equation constructors and packaging (uses `lxml`) |
+| `equation_builder.py` | Native editable equations (OMML); API: `python3 equation_builder.py` |
+| `animation_builder.py` | Click animation (`p:timing`) from logical clicks; API: `python3 animation_builder.py` |
 
-## Template (L3)
+## Template (default)
 
 Copy template.pptx into the project folder; never edit the template. It carries the NUS master, fonts, colours, footer and five reference slides (title, outline, section divider, content, closing). Reuse its layouts ("Title Only", "Title and Content", "1_Title Slide") or duplicate the content slide and update the "NN / SECTION" tag. For existing decks use their signed-off reference slide. If Jack changes the common style, tell him the template is the place to update.
 
-## Permissions and preservation (L1)
+## Permissions and preservation (hard rule)
 
-- An existing deck is the authoritative artifact. Read its saved current state, preserve Jack's edits and retain a recoverable backup before editing. Do not open scratch/test copies in PowerPoint unless he asks to see one. Do not close unrelated presentations. Follow build-workflow.md for the safe sequence.
-- Do without asking: meaning-preserving wording and formatting, layout, crops that remove stray fragments, placement, sizing, styling and meaning-preserving labels, animation/click design and ordinary representation choices within the discussed scope. Jack's hand placement conveys intent, not necessarily exact coordinates; preserve that intent and his substantive contributions.
-- **Ask first** unless Jack has explicitly authorized the particular change: changing approved scientific content, equation chains, conclusions or the substance of an approved title; deleting or substantively replacing any user-authored or hand-edited content (including text, equations, figures and data); rebuilding a figure Jack personally edited; modifying slides outside the requested scope. Finding a better scientific argument or figure is a reason to propose the change, not authorization to overwrite his work. Meaning-preserving placement/style refinements on the discussed slide remain delegated. So is showing fewer panels of a figure larger when the complete figure moves to a backup slide (adding that slide included); dropping it from the deck, or rebuilding a figure Jack personally edited, still needs asking. Panel selection and relocation are delegated only when they preserve the approved scientific claim, evidential balance and material qualifications.
+- An existing deck is the authoritative artifact. Read its saved current state, preserve Jack's edits and keep a recoverable backup before editing (build-workflow.md). Do not open scratch/test copies in PowerPoint unless he asks; do not close unrelated presentations.
+- **Change the presentation freely; ask before changing the substance.** Wording, formatting, layout, placement, sizing, styling, crops, labels, click design and representation choices within the discussed scope are yours while they keep the meaning; his hand placement conveys intent, not exact coordinates. Ask first, unless Jack explicitly authorized that particular change, before you change approved scientific content (claims, equation chains, conclusions, the substance of an approved title), delete or substantively replace anything he wrote or hand-edited (text, equations, figures, data; rebuilding a figure he edited counts), or touch slides outside the requested scope. A better argument or figure is a reason to propose, not to overwrite. Example: showing fewer panels of a figure larger, with the full figure on a backup slide you add, is presentation if the approved claim, evidential balance and material qualifications survive; dropping the figure from the deck is deletion.
 - A new deck or major restructure authorizes independent content and representation design within that request, not silent reversal of explicitly confirmed physics or destruction of user work. Flag unresolved scientific choices. Otherwise proceed without an intermediate approval gate.
 - Never change the skill itself without Jack's authorization. Do not create check copies or session debris in his project directory. Clean up only files created by this session, never someone else's files or live Office lock files.
 

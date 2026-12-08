@@ -3,10 +3,14 @@
 
 usage: python3 audit_deck.py DECK.pptx [slide numbers...]
 
-Prints per slide: tag size, title size/length, text smaller than 12 pt (outside the
-footer; 10-19 pt is listed as a note only), fonts other than Arial / Cambria Math,
-shapes touching the slide edge, duplicate shape ids, and the animation summary (clicks,
-effects whose target does not exist). Exit code 1 if any problem is found.
+Prints per slide: tag size, title size/length, effective text size (explicit, or inherited
+from the shape, layout, master or deck defaults) under 12 pt outside the footer (12-19 pt
+is a note only), grey text, fonts other than Arial / Cambria Math (theme fonts resolved),
+shapes touching the slide edge, duplicate shape ids, the animation summary (clicks, effects
+whose target does not exist, text targets without their p:bldP entry, wipes whose
+filter contradicts their direction) and, as notes, rows
+or columns of three or more similar pictures/cards with unequal sizes or gaps.
+Deck-wide: the same symbol typeset the same way. Exit code 1 if any problem is found.
 Nothing is written. Standard values live in the constants below; change them
 when Jack changes the standard (and update format.md).
 """
@@ -22,6 +26,8 @@ SLIDE_W, EDGE = 12192000, 100000                          # shapes may not touch
 FOOTER_Y = 6419088                                        # footer zone starts here
 TITLE_MAX_CHARS = 62                                      # one line at 28 pt bold
 FONTS_OK = {'Arial', 'Cambria Math'}
+SERIES_SIZE_TOL, SERIES_GAP_TOL = 0.03, 60000
+WIPE_FILTER = {'1': 'wipe(up)', '2': 'wipe(right)', '4': 'wipe(down)', '8': 'wipe(left)'}   # as PowerPoint saves Wipe From Top/Right/Bottom/Left              # series items: relative size spread, gap spread (EMU)
 MATH_CHARS = set('∫∑∂∇∝∞ΩΣΔℏ𝜴𝑓𝒌𝑬𝒋𝒗')   # math symbols typed as text in Cambria Math = wrong, must be native equations
 
 A = '{http://schemas.openxmlformats.org/drawingml/2006/main}'
@@ -55,19 +61,27 @@ def xfrm(el):
     return int(off.get('x')), int(off.get('y')), int(ext.get('cx')), int(ext.get('cy'))
 
 
+def _latin(rp):
+    lat = rp.find(A + 'latin') if rp is not None else None
+    return lat.get('typeface') if lat is not None else None
+
+
 def runs(el):
-    """(text, size, font) for each text run, including runs inside equations."""
+    """(text, rPr, paragraph level) for each text run of the shape itself, including runs inside
+    equations; a group's children are separate shapes and are not included."""
     out = []
-    for r in el.iter():
-        if r.tag in (A + 'r',):
-            rp, t = r.find(A + 'rPr'), r.find(A + 't')
-            out.append((t.text or '' if t is not None else '', rp.get('sz') if rp is not None else None,
-                        (rp.find(A + 'latin').get('typeface') if rp is not None and rp.find(A + 'latin') is not None else None)))
-        elif r.tag.endswith('}r') and r.tag.startswith('{http://schemas.openxmlformats.org/officeDocument/2006/math'):
-            rp = r.find(A + 'rPr')
-            t = [c for c in r if c.tag.endswith('}t')]
-            out.append(((t[0].text or '') if t else '', rp.get('sz') if rp is not None else None,
-                        (rp.find(A + 'latin').get('typeface') if rp is not None and rp.find(A + 'latin') is not None else None)))
+    if el.tag == P + 'grpSp':
+        return out
+    for par in el.iter(A + 'p'):
+        ppr = par.find(A + 'pPr')
+        lvl = int(ppr.get('lvl', 0)) if ppr is not None else 0
+        for r in par.iter():
+            if r.tag == A + 'r':
+                t = r.find(A + 't')
+                out.append(((t.text or '') if t is not None else '', r.find(A + 'rPr'), lvl))
+            elif r.tag == M_NS + 'r':
+                t = [c for c in r if c.tag == M_NS + 't']
+                out.append(((t[0].text or '') if t else '', r.find(A + 'rPr'), lvl))
     return out
 
 
@@ -131,73 +145,313 @@ def slide_parts(z):
     return out
 
 
+def _rel_target(z, part, rel_type):
+    """Target part of the first relationship of ``rel_type`` (e.g. 'slideLayout') of ``part``."""
+    d, f = posixpath.split(part)
+    try:
+        rels = ET.fromstring(z.read(posixpath.join(d, '_rels', f + '.rels')))
+    except KeyError:
+        return None
+    for r in rels:
+        if r.get('Type', '').endswith('/' + rel_type):
+            t = r.get('Target')
+            return t.lstrip('/') if t.startswith('/') else posixpath.normpath(posixpath.join(d, t))
+    return None
+
+
+def _read(z, part):
+    try:
+        return ET.fromstring(z.read(part)) if part else None
+    except (KeyError, ET.ParseError):
+        return None
+
+
+def _ph(el):
+    ph = el.find('./' + P + 'nvSpPr/' + P + 'nvPr/' + P + 'ph')
+    if ph is None:
+        return None
+    return ph.get('type', 'body'), ph.get('idx')
+
+
+TITLE_PH, FOOTER_PH = {'title', 'ctrTitle'}, {'dt', 'ftr', 'sldNum'}
+
+
+class Inherit:
+    """What a slide shape inherits from its layout, master, theme and the deck defaults."""
+
+    def __init__(self, z, part):
+        self.layout = _read(z, _rel_target(z, part, 'slideLayout'))
+        master_part = _rel_target(z, _rel_target(z, part, 'slideLayout') or '', 'slideMaster')
+        self.master = _read(z, master_part)
+        theme = _read(z, _rel_target(z, master_part, 'theme')) if master_part else None
+        pres = _read(z, 'ppt/presentation.xml')
+        self.fonts, self.scheme = {}, {'dk1': '000000', 'lt1': 'FFFFFF'}
+        self.obj_default = []
+        if theme is not None:
+            for kind, key in (('majorFont', '+mj-lt'), ('minorFont', '+mn-lt')):
+                lat = theme.find('.//' + A + kind + '/' + A + 'latin')
+                if lat is not None:
+                    self.fonts[key] = lat.get('typeface')
+            for name in ('dk1', 'lt1'):
+                c = theme.find('.//' + A + 'clrScheme/' + A + name)
+                if c is not None and len(c):
+                    self.scheme[name] = c[0].get('lastClr') or c[0].get('val') or self.scheme[name]
+            txdef = theme.find('.//' + A + 'objectDefaults/' + A + 'txDef/' + A + 'lstStyle')
+            if txdef is not None:
+                self.obj_default.append(txdef)
+        if pres is not None and pres.find(P + 'defaultTextStyle') is not None:
+            self.obj_default.append(pres.find(P + 'defaultTextStyle'))
+
+    @staticmethod
+    def _match(tree, key, by_type_only=False):
+        if tree is None or key is None:
+            return None
+        typ, idx = key
+        cands = [(sp, _ph(sp)) for sp in tree.iter(P + 'sp') if _ph(sp)]
+        if idx is not None and not by_type_only:
+            for sp, k in cands:
+                if k[1] == idx:
+                    return sp
+        mtyp = 'title' if typ in TITLE_PH else ('body' if typ in ('body', 'obj', 'subTitle') else typ)
+        for sp, k in cands:
+            ktyp = 'title' if k[0] in TITLE_PH else ('body' if k[0] in ('body', 'obj', 'subTitle') else k[0])
+            if ktyp == mtyp:
+                return sp
+        return None
+
+    def chain(self, el):
+        """lstStyle-like elements to search in order, after the run itself."""
+        out = []
+        own = el.find('./' + P + 'txBody/' + A + 'lstStyle')
+        if own is not None:
+            out.append(own)
+        key = _ph(el)
+        if key is None:
+            return out + self.obj_default
+        lay = self._match(self.layout, key)
+        mas = self._match(self.master, _ph(lay) if lay is not None else key, by_type_only=True)
+        for sp in (lay, mas):
+            ls = sp.find('./' + P + 'txBody/' + A + 'lstStyle') if sp is not None else None
+            if ls is not None:
+                out.append(ls)
+        if self.master is not None:
+            style = 'titleStyle' if key[0] in TITLE_PH else 'bodyStyle' if key[0] in ('body', 'obj', 'subTitle') else 'otherStyle'
+            ts = self.master.find('./' + P + 'txStyles/' + P + style)
+            if ts is not None:
+                out.append(ts)
+        return out
+
+    def xfrm(self, el):
+        box = xfrm(el)
+        key = _ph(el)
+        if box is None and key is not None:
+            lay = self._match(self.layout, key)
+            box = xfrm(lay) if lay is not None else None
+            if box is None:
+                mas = self._match(self.master, _ph(lay) if lay is not None else key, by_type_only=True)
+                box = xfrm(mas) if mas is not None else None
+        return box
+
+    def prop(self, chain, rpr, lvl, what):
+        """Effective size ('sz', int) or fill ('fill', solidFill element) of a run."""
+        def get(rp):
+            if rp is None:
+                return None
+            if what == 'sz':
+                return int(rp.get('sz')) if rp.get('sz') else None
+            return rp.find(A + 'solidFill')
+        v = get(rpr)
+        if v is not None:
+            return v
+        for ls in chain:
+            lp = ls.find(A + 'lvl%dpPr' % (lvl + 1))
+            v = get(lp.find(A + 'defRPr') if lp is not None else None)
+            if v is not None:
+                return v
+        return 1800 if what == 'sz' else None
+
+    def font(self, typeface):
+        return self.fonts.get(typeface, typeface)
+
+    def grey(self, fill):
+        """'#RRGGBB' if a solidFill is a visible grey (not near-black/white), else None."""
+        if fill is None or not len(fill):
+            return None
+        c = fill[0]
+        if c.tag == A + 'srgbClr':
+            rgb = [int(c.get('val', '000000')[i:i + 2], 16) for i in (0, 2, 4)]
+        elif c.tag == A + 'schemeClr' and c.get('val') in ('tx1', 'dk1', 'bg1', 'lt1'):
+            base = self.scheme['dk1' if c.get('val') in ('tx1', 'dk1') else 'lt1']
+            rgb = [int(base[i:i + 2], 16) for i in (0, 2, 4)]
+        else:
+            return None
+        for m in c:
+            v = int(m.get('val', '100000')) / 100000
+            name = m.tag.split('}')[1]
+            if name == 'lumMod':
+                rgb = [x * v for x in rgb]
+            elif name == 'lumOff':
+                rgb = [x + 255 * v for x in rgb]
+            elif name == 'tint':
+                rgb = [255 - (255 - x) * v for x in rgb]
+            elif name == 'shade':
+                rgb = [x * v for x in rgb]
+        rgb = [min(255, max(0, round(x))) for x in rgb]
+        if max(rgb) - min(rgb) <= 16 and 48 <= sum(rgb) / 3 <= 230:
+            return '#%02X%02X%02X' % tuple(rgb)
+        return None
+
+
+def series_notes(items):
+    """items: (kind, name, x, y, w, h) of top-level pictures / filled cards. A series is >= 3
+    items of the same kind and nearly the same size (within 10%) lined up in a row or column
+    with gaps smaller than half an item; it should have equal sizes and equal gaps."""
+    notes = []
+    for kind in ('pic', 'card'):
+        group = [i for i in items if i[0] == kind]
+        label = 'picture' if kind == 'pic' else 'card'
+        for axis, pos, ext, cross, cext in (('row', 2, 4, 3, 5), ('column', 3, 5, 2, 4)):
+            used = set()
+            for a in group:
+                if a in used:
+                    continue
+                line = sorted((b for b in group if b not in used and abs(b[cross] - a[cross]) <= 0.25 * a[cext]
+                               and 0.9 <= b[4] / a[4] <= 1.1 and 0.9 <= b[5] / a[5] <= 1.1), key=lambda b: b[pos])
+                used.update(line)
+                runs_, cur = [], line[:1]
+                for b, c in zip(line, line[1:]):    # a wide gap separates two series
+                    if c[pos] - (b[pos] + b[ext]) > 0.5 * b[ext]:
+                        runs_.append(cur)
+                        cur = []
+                    cur.append(c)
+                runs_.append(cur)
+                for run in runs_:
+                    if len(run) < 3:
+                        continue
+                    names = ', '.join(repr(b[1]) for b in run)
+                    ws, hs = [b[4] for b in run], [b[5] for b in run]
+                    if max(ws) / min(ws) - 1 > SERIES_SIZE_TOL or max(hs) / min(hs) - 1 > SERIES_SIZE_TOL:
+                        notes.append('note: %s of %d %ss with unequal sizes (%s): equal sizes unless the difference means something'
+                                     % (axis, len(run), label, names))
+                    gaps = [c[pos] - (b[pos] + b[ext]) for b, c in zip(run, run[1:])]
+                    if max(gaps) - min(gaps) > SERIES_GAP_TOL:
+                        notes.append('note: %s of %d %ss with unequal gaps (%s; gaps %s cm): check visible edges, transparent margins may differ'
+                                     % (axis, len(run), label, names, '/'.join('%.2f' % (g / 360000) for g in gaps)))
+    return notes
+
+
 def audit(z, n, part):
     problems, info = [], []
     try:
         root = ET.fromstring(z.read(part))
     except ET.ParseError as e:                     # invalid XML makes PowerPoint show the repair prompt
         return ['XML broken'], ['slide XML is not well-formed (%s): do NOT open it in PowerPoint' % e]
-    seen, text_ids = {}, set()
+    inh = Inherit(z, part)
+    seen, by_id, items = {}, {}, []
     for el, sid, name, nested in shapes(root):
         seen[sid] = seen.get(sid, 0) + 1
-        box = xfrm(el)
+        by_id.setdefault(sid, el)
+        key = _ph(el)
+        if key is not None and key[0] in FOOTER_PH:
+            continue
+        box = inh.xfrm(el)
         rs = [r for r in runs(el) if r[0].strip()]
-        if rs:
-            text_ids.add(sid)
         if box is None:
             continue
         x, y, w, h = box
         if not nested and y >= FOOTER_Y - 1:       # footer zone: any size
             continue
-        is_tag = (not nested) and y < 500000 and rs
-        is_title = (not nested) and 700000 <= y <= 1300000 and h < 700000 and rs and w > 8000000
-        for t, sz, font in rs:
-            szv = int(sz) if sz else None
+        is_title = bool((not nested) and rs and ((key is not None and key[0] == 'title') or
+                                                (700000 <= y <= 1300000 and h < 700000 and w > 8000000)))
+        is_tag = bool((not nested) and y < 500000 and rs and not is_title)
+        chain = inh.chain(el)
+        fit = el.find('./' + P + 'txBody/' + A + 'bodyPr/' + A + 'normAutofit')
+        scale = int(fit.get('fontScale', 100000)) / 100000 if fit is not None else 1
+        small, greys = {}, {}
+        for t, rpr, lvl in rs:
+            szv = round(inh.prop(chain, rpr, lvl, 'sz') * scale)
+            how = ('' if rpr is not None and rpr.get('sz') else ' (inherited)') + (' (autofit-shrunk)' if scale < 1 else '')
             if is_tag and szv != TAG_SZ:
-                problems.append('tag is %s pt, standard %d pt: %r' % (szv and szv / 100, TAG_SZ / 100, t))
+                problems.append('tag is %s pt%s, standard %d pt: %r' % (szv / 100, how, TAG_SZ / 100, t))
             elif is_title and szv != TITLE_SZ:
-                problems.append('title is %s pt, standard %d pt: %r' % (szv and szv / 100, TITLE_SZ / 100, t[:30]))
-            elif not is_tag and not is_title and szv is not None and szv < MIN_NOTE_SZ:
-                problems.append('text %.1f pt (<%d) in %r: %r (too small even for a remark)' % (szv / 100, MIN_NOTE_SZ / 100, name, t[:30]))
-            elif not is_tag and not is_title and szv is not None and szv < MIN_BODY_SZ:
-                info.append('note: %.1f pt text %r (fine for a remark; wrong if the audience is meant to read it)' % (szv / 100, t[:30]))
-            elif szv is None and not is_tag and not is_title:
-                problems.append('text without explicit size in %r: %r' % (name, t[:30]))
+                problems.append('title is %s pt%s, standard %d pt: %r' % (szv / 100, how, TITLE_SZ / 100, t[:30]))
+            elif not is_tag and not is_title and szv < MIN_NOTE_SZ:
+                problems.append('text %.1f pt%s (<%d) in %r: %r (too small even for a remark)' % (szv / 100, how, MIN_NOTE_SZ / 100, name, t[:30]))
+            elif not is_tag and not is_title and szv < MIN_BODY_SZ:
+                small.setdefault((szv, how), []).append(t)
+            font = inh.font(_latin(rpr))
             if font and font not in FONTS_OK:
                 problems.append('font %s in %r: %r' % (font, name, t[:30]))
+            grey = inh.grey(inh.prop(chain, rpr, lvl, 'fill'))
+            if grey:
+                greys.setdefault(grey, []).append(t)
+        for grey, ts in greys.items():
+            problems.append('grey text %s in %r: %r (body is black; remarks are never grey)' % (grey, name, ''.join(ts)[:30]))
+        for (szv, how), ts in small.items():
+            info.append('note: %.1f pt%s text in %r: %r (fine for a remark; wrong if the audience is meant to read it)'
+                        % (szv / 100, how, name, ''.join(ts)[:30]))
         for r_ in el.iter(A + 'r'):                         # symbols typed as text runs in the math font (not native equation)
             rp_, t_ = r_.find(A + 'rPr'), r_.find(A + 't')
-            f_ = rp_.find(A + 'latin').get('typeface') if rp_ is not None and rp_.find(A + 'latin') is not None else None
-            if f_ == 'Cambria Math' and t_ is not None and t_.text and (set(t_.text) & MATH_CHARS):
+            if _latin(rp_) == 'Cambria Math' and t_ is not None and t_.text and (set(t_.text) & MATH_CHARS):
                 problems.append('math symbols typed as plain text in %r: %r (use a native equation, same as the other formulas)' % (name, t_.text[:30]))
         if is_title:
             title = ''.join(r[0] for r in rs)
             info.append('title %r' % title)
             if len(title) > TITLE_MAX_CHARS:
                 problems.append('title may wrap to two lines (%d chars)' % len(title))
+        has_text = rs or any((t.text or '').strip() for t in el.iter(A + 't'))
         if not nested and y > 1400000 and not (x >= EDGE and x + w <= SLIDE_W - EDGE and y + h <= FOOTER_Y):
-            if not rs or x < 0 or x + w > SLIDE_W:       # a wide text box is fine; judge by what is visible
+            if not has_text or x < 0 or x + w > SLIDE_W:       # a wide text box is fine; judge by what is visible
                 problems.append('%r touches the slide edge or the footer (x %d..%d, y..%d)' % (name, x, x + w, y + h))
+        if not nested and y > 1400000 and w > 0 and h > 0:
+            if el.tag == P + 'pic':
+                items.append(('pic', name, x, y, w, h))
+            elif el.tag == P + 'sp' and key is None and el.find('./' + P + 'spPr/' + A + 'solidFill') is not None \
+                    and el.find('./' + P + 'spPr/' + A + 'prstGeom') is not None and w > 300000 and h > 300000:
+                items.append(('card', name, x, y, w, h))
     for sid, c in seen.items():
         if c > 1:
             problems.append('duplicate shape id %s' % sid)
     problems += eq_checks(root, n)
+    info += series_notes(items)
     # animation
     tm = root.find(P + 'timing')
     clicks = 0
     if tm is not None:
-        ids = set(seen)
         targets = []
+        built = {(b.get('spid'), b.get('grpId')) for b in tm.iter(P + 'bldP')}
+        reported = set()
         for ctn in tm.iter(P + 'cTn'):
             nt = ctn.get('nodeType')
             if nt == 'clickEffect':
                 clicks += 1
             if nt in ('clickEffect', 'withEffect', 'afterEffect'):
                 tgt = ctn.find('.//' + P + 'spTgt')
-                if tgt is not None:
-                    targets.append(tgt.get('spid'))
-        for s in set(targets):
-            if s not in ids:
+                if tgt is None:
+                    continue
+                s = tgt.get('spid')
+                targets.append(s)
+                el = by_id.get(s)
+                if el is None or el.tag != P + 'sp' or ctn.get('presetClass') not in ('entr', 'exit', 'emph'):
+                    continue
+                if ctn.get('grpId') is not None and (any((t.text or '').strip() for t in el.iter(A + 't'))
+                                                    or el.find('.//' + M_NS + 'oMath') is not None):
+                    if (s, ctn.get('grpId')) not in built and (s, ctn.get('grpId')) not in reported:
+                        reported.add((s, ctn.get('grpId')))
+                        problems.append('effect on text shape %s (grpId %s) has no matching p:bldP: PowerPoint may repair or ignore it'
+                                        % (s, ctn.get('grpId')))
+                ae = ctn.find('.//' + P + 'animEffect')
+                want = WIPE_FILTER.get(ctn.get('presetSubtype')) if ctn.get('presetID') == '22' else None
+                if want and ae is not None and ae.get('filter', '').startswith('wipe(') and ae.get('filter') != want:
+                    problems.append('wipe on shape %s: subtype %s needs filter %s, has %s (plays in the wrong direction)'
+                                    % (s, ctn.get('presetSubtype'), want, ae.get('filter')))
+                prg = tgt.find('./' + P + 'txEl/' + P + 'pRg')
+                if prg is not None:
+                    npar = len(el.findall('./' + P + 'txBody/' + A + 'p'))
+                    if int(prg.get('end', 0)) >= npar:
+                        problems.append('effect on shape %s targets paragraph %s but it has %d' % (s, prg.get('end'), npar))
+        for s in sorted(set(targets)):
+            if s not in seen:
                 problems.append('animation targets missing shape %s' % s)
         info.append('%d click(s), %d effect(s)' % (clicks, len(targets)))
     else:

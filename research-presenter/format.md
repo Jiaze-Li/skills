@@ -1,6 +1,6 @@
-# Format: default visual standards (L3)
+# Format: default visual standards
 
-Reference: the signed-off model slide of the current deck (usually slide 2). Match it by default. These are visual standards, not universal scientific constraints; allow a reasoned exception if clarity or the source requires it. Report material deviations. Scientific accuracy and faithful sources remain L1.
+Reference: the signed-off model slide of the current deck (usually slide 2). Match it by default. These are visual standards, not universal scientific constraints; allow a reasoned exception if clarity or the source requires it. Report material deviations. Scientific accuracy and faithful sources remain hard rules.
 
 ## 1. Text: sizes, kinds, fonts
 - **Explicit size:** set the intended point size on every generated or modified text/equation run, including tags, labels, captions and remarks; do not rely on inherited theme sizes. Preserve untouched user-authored runs. Verify effective size in the rendered slide and use the audit where applicable.
@@ -12,7 +12,7 @@ Reference: the signed-off model slide of the current deck (usually slide 2). Mat
 - **Fonts:** Arial throughout for words (titles, tags, captions, key sentences, remarks, words in boxes). Math is a native equation (section 2).
 
 ## 2. Equations
-- Anything mathematical is a **native, editable equation** (Cambria Math), however small, including single symbol labels in a figure (∫f₀Ω, Q_xxz, j_y⁽³⁾, E, Ω). Never pictures or typed Unicode, even in a Cambria Math text box (wrong sub/superscripts, no bold-italic Greek, different integral signs); `audit_deck.py` flags typed math symbols. Size follows the surrounding role: 22–24 pt in boxes, about 30 pt for big figure labels. Copy size, colour and bold/italic from an existing equation of the same quantity. Labels Jack typed himself stay unless he asks. Generate with `equation_builder.py` (build-workflow.md), not hand-written XML.
+- Anything mathematical is a **native, editable equation** (Cambria Math), however small, including single symbol labels in a figure (∫f₀Ω, Q_xxz, j_y⁽³⁾, E, Ω). Never pictures or typed Unicode, even in a Cambria Math text box (wrong sub/superscripts, no bold-italic Greek, different integral signs); `audit_deck.py` flags typed math symbols. Size follows the surrounding role: 22–24 pt in boxes, about 30 pt for big figure labels. Copy size, colour and bold/italic from an existing equation of the same quantity. Labels Jack typed himself stay unless he asks. Generate with `equation_builder.py`, not hand-written XML.
 - **One colour per equation** unless the colour is the point of the slide (e.g. drift term blue, relaxation term red). A script keeps the colour of its base (e.g. `Ω_{n,c}` entirely orange).
 - **One symbol, one typesetting across the deck:** f⁽ⁿ⁾ is a superscript, f₀ a subscript, same bold/italic for vectors; also inside text-box labels (their baseline setting). Before building a slide look at how earlier slides typeset each symbol; at the end scan the other slides for the same symbols. The marks a quantity carries belong to it: if E_y is E_y^{3ω} where introduced, later slides write E_y^{3ω}, not bare E_y. Copy the exact form from the slide where it was introduced; the audit lists bare/marked mismatches as notes, judge each.
 - Readable at the back of the room; hats, vectors bold. Emphasis on one symbol (e.g. E) shows its power in the response order.
@@ -31,7 +31,6 @@ Reference: the signed-off model slide of the current deck (usually slide 2). Mat
 - **Wrap a long series like an equation:** break where the equation would break; the operator (+) starts the second line; the result (= or →) goes at the end.
 - **Operators carry meaning:** → (orange, like the key arrows) when the right side is not a strict sum (e.g. the total contains all orders), = only for strict equality. Cause marks sit next to the sign they belong to (the E arrow right above the first +) and animate with it.
 - **Paper figures:** crop only stray fragments from neighbouring panels; never stretch; keep citation and axis meaning intact.
-- **EMF:** PowerPoint for Mac (16.115.2) draws Windows-made vector EMF (Origin) only partly, while Quick Look and PowerPoint Online show it fully. Do not paste such EMF. Render with Quick Look (`qlmanage -t -s 4000`), crop the white margin, insert the PNG; keep the original untouched. Check every paper figure for this.
 - **Own drawings:** prefer flat shading, no outlines and native editable grouped shapes when suitable. Labels reuse the equation symbols.
 
 ## 5. Pre-flight checklist (look at the rendered slide)
