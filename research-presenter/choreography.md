@@ -1,8 +1,8 @@
 # Choreography: animation implementation reference
 
-Read representation.md for the decision to animate and the intended speaking/click sequence. Once animation is chosen, apply the defaults below (L3); a different effect or order is justified when it communicates the physics better. Preserve an agreed click sequence during unrelated local edits.
+Read representation.md for the decision to animate and the intended speaking/click sequence. Once animation is chosen, apply the defaults below; a different effect or order is justified when it communicates the physics better. Preserve an agreed click sequence during unrelated local edits.
 
-## 1. Default animation style (L3)
+## 1. Default animation style
 
 - Organize clicks by meaningful logical stages, not individual shapes. Begin with a readable initial state; reveal the equation, explanation and corresponding figure of a stage on the same click. Keep the agreed number of logical beats rather than adding arbitrary clicks.
 - Reveal the conclusion (normally the orange key sentence) last in a progressive explanation. Keep context, title and starting figure visible; do not animate every object.
@@ -11,15 +11,14 @@ Read representation.md for the decision to animate and the intended speaking/cli
 - Useful patterns when appropriate: show a cause label/operator (e.g. Applied E and +) ahead of the resulting term if the operator is itself the story beat; reveal each term with its correction map; show higher orders with the last explicit term; reveal a highlight with its explanation. For a genuine merge, fly copies toward the result (~1.2 s), fade copies out as the result appears, keep the originals. Remove obsolete animation copies within the authorized scope. These are examples, not required content.
 
 ## 2. Building it (technical)
-- Sequential wipes within one click: use one inner group per step, first as click effect, subsequent steps as after-previous effects. Match the delay/offset of the next group to the previous step's duration (typically 500 ms for a wipe; adjust for actual timing nesting); related labels may run with previous. Inspect the generated click count, target and sequence/timing configuration; follow build-workflow.md for optional actual playback, which must not take over the desktop by default.
+- Use `animation_builder.py` (build-workflow.md): one `click()` per logical click, its arguments run one after another (after-previous, delays matched), a list runs together; `paragraph=` reveals one paragraph, `auto()` plays at slide start (e.g. a first paragraph that must already show when the shape is built by paragraph). It writes node types, `grpId`, `p:bldLst` and checks targets. Inspect `summarize()` and the audit; playback follows build-workflow.md section 3.
 - A group animates only as a whole. To reveal parts of a panel one by one, ungroup it first, baking the group's scaling into the children (new position = group offset + (old position − child origin) × scale, same for size). The slide must look identical afterwards.
-- An equation or text shape can be revealed paragraph by paragraph: target `p:txEl/p:pRg` (start/end paragraph index) and list the shape in `p:bldLst` with `build="p"`. Count empty paragraphs. The first paragraph that should already be there at the start is revealed by an after-previous effect in the first click par, whose start condition also carries `evt="onBegin"` with `tn val="2"`.
-- Every effect on a text-bearing shape needs `grpId="0"` and a matching `p:bldP` entry (`animBg="1"` for filled shapes).
-- Merge copies must be the whole `p:pic` element (not just `nvPicPr`). If the source is inside a group, add the group's offset − child-origin to the copy's position, because the copy sits at the top level.
-- Motion path target = centre of the result minus centre of the source, divided by the slide width/height (path coordinates are fractions of the slide).
-- Group animation: put the later build steps of a figure into one `p:grpSp` and add an appear-on-click `p:timing` block targeting the group id (after `clrMapOvr`). PowerPoint shows a star next to the slide thumbnail when the animation is read.
-- Animated figure as video: mp4 (H.264, yuv420p), not GIF; add with python-pptx `add_movie` with a poster frame (gives a click-to-play block). To mix it with other clicks, write the main sequence yourself: click 1 a `mediacall` `playFrom(0.0)` on the movie, later clicks the other effects, plus a `p:video` `cMediaNode` in the root list (`repeatCount="indefinite"` to loop). Re-read the movie's shape id after setting ids. Render frames with matplotlib piped to ffmpeg; text inside the video ≥ 14 pt at slide size.
-- A PowerPoint repair prompt means the XML is wrong (build-workflow.md section 1). Playback verification follows build-workflow.md section 3.
+- Not covered by the tool, write by hand:
+  - Merge copies must be the whole `p:pic` element (not just `nvPicPr`). If the source is inside a group, add the group's offset − child-origin to the copy's position, because the copy sits at the top level.
+  - Motion path target = centre of the result minus centre of the source, divided by the slide width/height (path coordinates are fractions of the slide).
+  - Animated figure as video: mp4 (H.264, yuv420p), not GIF; add with python-pptx `add_movie` with a poster frame (gives a click-to-play block). To mix it with other clicks, write the main sequence yourself: click 1 a `mediacall` `playFrom(0.0)` on the movie, later clicks the other effects, plus a `p:video` `cMediaNode` in the root list (`repeatCount="indefinite"` to loop). Re-read the movie's shape id after setting ids. Render frames with matplotlib piped to ffmpeg; text inside the video ≥ 14 pt at slide size.
+  - Hand-written effects on a text shape that carry a `grpId` need a matching `p:bldP` (`animBg="1"` for filled shapes); the audit flags a missing one.
+- A PowerPoint repair prompt means the XML is wrong (build-workflow.md section 1).
 
 ## 3. Keeping clicks intact
 - When Jack replaces the shape that triggers a click, give the new shape the intended click effect and move the old follow-on effects under it. Count the clicks after every change.

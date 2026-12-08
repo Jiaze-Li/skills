@@ -1,0 +1,152 @@
+"""audit_deck: inherited sizes, grey text, build entries and series checks, on slides of template.pptx."""
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import equation_builder as eb  # noqa: E402
+
+
+def box(sid, text, rpr='sz="2000"', y=2000000, lst='', fit='', x=500000, cx=3000000):
+    return ('<p:sp><p:nvSpPr><p:cNvPr id="%d" name="Box %d"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>'
+            '<p:spPr><a:xfrm><a:off x="%d" y="%d"/><a:ext cx="%d" cy="500000"/></a:xfrm></p:spPr>'
+            '<p:txBody><a:bodyPr>%s</a:bodyPr><a:lstStyle>%s</a:lstStyle><a:p><a:r><a:rPr %s/><a:t>%s</a:t></a:r></a:p></p:txBody></p:sp>'
+            % (sid, sid, x, y, cx, fit, lst, rpr, text))
+
+
+def grey_box(sid, text, fill):
+    return ('<p:sp><p:nvSpPr><p:cNvPr id="%d" name="Grey %d"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>'
+            '<p:spPr><a:xfrm><a:off x="500000" y="2000000"/><a:ext cx="3000000" cy="500000"/></a:xfrm></p:spPr>'
+            '<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr sz="2000"><a:solidFill>%s</a:solidFill></a:rPr>'
+            '<a:t>%s</a:t></a:r></a:p></p:txBody></p:sp>' % (sid, sid, fill, text))
+
+
+def picture(sid, x, y, w, h):
+    return ('<p:pic><p:nvPicPr><p:cNvPr id="%d" name="Pic %d"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill/>'
+            '<p:spPr><a:xfrm><a:off x="%d" y="%d"/><a:ext cx="%d" cy="%d"/></a:xfrm><a:prstGeom prst="rect"/></p:spPr></p:pic>'
+            % (sid, sid, x, y, w, h))
+
+
+def run_audit(shapes='', timing='', slide=4):
+    """Add shapes (and a p:timing) to slide 4 of the template and audit that slide."""
+    def mutate(xml):
+        xml = xml.decode()
+        xml = xml.replace('</p:spTree>', shapes + '</p:spTree>', 1)
+        if timing:
+            xml = xml.replace('</p:clrMapOvr>', '</p:clrMapOvr>' + timing, 1)
+        return xml.encode()
+    with tempfile.TemporaryDirectory() as d:
+        dst = Path(d) / 'deck.pptx'
+        eb.patch_slide_in_pptx(ROOT / 'template.pptx', dst, slide, mutate)
+        out = subprocess.run([sys.executable, str(ROOT / 'audit_deck.py'), str(dst), str(slide)],
+                             capture_output=True, text=True)
+    return out.returncode, out.stdout
+
+
+class TemplateTests(unittest.TestCase):
+    def test_template_is_clean_with_inherited_sizes_and_theme_fonts(self):
+        out = subprocess.run([sys.executable, str(ROOT / 'audit_deck.py'), str(ROOT / 'template.pptx')],
+                             capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stdout)
+        self.assertNotIn('without explicit size', out.stdout)
+        self.assertNotIn('+mj-lt', out.stdout)            # theme font resolved to Arial
+        self.assertIn("title 'Outline'", out.stdout)     # placeholder title found through its layout
+
+
+class InheritedSizeTests(unittest.TestCase):
+    def test_text_box_without_size_inherits_the_deck_default(self):
+        code, out = run_audit(box(50, 'plain label', rpr='lang="en-US"'))
+        self.assertEqual(code, 0, out)
+        self.assertIn('18.0 pt (inherited) text', out)
+
+    def test_size_from_the_shape_list_style_is_used(self):
+        lst = '<a:lvl1pPr><a:defRPr sz="1000"/></a:lvl1pPr>'
+        code, out = run_audit(box(50, 'tiny label', rpr='lang="en-US"', lst=lst))
+        self.assertEqual(code, 1)
+        self.assertIn('text 10.0 pt (inherited)', out)
+
+    def test_autofit_shrink_counts(self):
+        code, out = run_audit(box(50, 'shrunk text', fit='<a:normAutofit fontScale="50000"/>'))
+        self.assertEqual(code, 1)
+        self.assertIn('10.0 pt (autofit-shrunk)', out)
+
+
+class GreyTests(unittest.TestCase):
+    def test_grey_variants_are_problems(self):
+        for fill in ('<a:srgbClr val="7F7F7F"/>',
+                     '<a:schemeClr val="tx1"><a:lumMod val="50000"/><a:lumOff val="50000"/></a:schemeClr>',
+                     '<a:schemeClr val="bg1"><a:lumMod val="65000"/></a:schemeClr>'):
+            code, out = run_audit(grey_box(50, 'citation', fill))
+            self.assertEqual(code, 1, fill)
+            self.assertIn('grey text', out)
+
+    def test_black_near_black_and_colours_are_fine(self):
+        for fill in ('<a:srgbClr val="000000"/>', '<a:srgbClr val="E97132"/>',
+                     '<a:schemeClr val="tx1"><a:lumMod val="95000"/><a:lumOff val="5000"/></a:schemeClr>',
+                     '<a:schemeClr val="tx2"/>'):
+            code, out = run_audit(grey_box(50, 'citation', fill))
+            self.assertNotIn('grey text', out, fill)
+
+
+BOX = box(50, 'Key step')
+
+
+def timing(effect_attrs, bld):
+    return ('<p:timing><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst>'
+            '<p:seq concurrent="1" nextAc="seek"><p:cTn id="2" dur="indefinite" nodeType="mainSeq"><p:childTnLst>'
+            '<p:par><p:cTn id="3" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst>'
+            '<p:par><p:cTn id="4" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>'
+            '<p:par><p:cTn id="5" presetID="1" presetClass="entr" presetSubtype="0" fill="hold" %s nodeType="clickEffect">'
+            '<p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="6" dur="1" fill="hold">'
+            '<p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="50"/></p:tgtEl>'
+            '<p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to>'
+            '</p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>'
+            '</p:childTnLst></p:cTn></p:seq></p:childTnLst></p:cTn></p:par></p:tnLst>%s</p:timing>' % (effect_attrs, bld))
+
+
+class BuildEntryTests(unittest.TestCase):
+    def test_grouped_effect_without_build_entry_is_a_problem(self):
+        code, out = run_audit(BOX, timing('grpId="0"', ''))
+        self.assertEqual(code, 1)
+        self.assertIn('no matching p:bldP', out)
+
+    def test_matching_entry_or_no_group_id_is_fine(self):
+        for attrs, bld in (('grpId="0"', '<p:bldLst><p:bldP spid="50" grpId="0" animBg="1"/></p:bldLst>'),
+                           ('', '')):                     # PowerPoint itself writes some effects without grpId
+            code, out = run_audit(BOX, timing(attrs, bld))
+            self.assertEqual(code, 0, out)
+            self.assertIn('1 click(s), 1 effect(s)', out)
+
+
+class SeriesTests(unittest.TestCase):
+    W, H, Y = 2500000, 2000000, 2500000
+
+    def row(self, widths, gaps, x0=600000):
+        out, x = [], x0
+        for i, w in enumerate(widths):
+            out.append(picture(60 + i, x, self.Y, w, self.H))
+            x += w + (gaps[i] if i < len(gaps) else 0)
+        return ''.join(out)
+
+    def test_equal_row_has_no_note(self):
+        code, out = run_audit(self.row([self.W] * 3, [300000, 300000]))
+        self.assertNotIn('row of', out)
+
+    def test_unequal_sizes_and_gaps_are_notes_not_problems(self):
+        code, out = run_audit(self.row([self.W, self.W, int(self.W * 1.06)], [300000, 500000]))
+        self.assertEqual(code, 0, out)
+        self.assertIn('row of 3 pictures with unequal sizes', out)
+        self.assertIn('row of 3 pictures with unequal gaps', out)
+
+    def test_a_wide_gap_splits_the_row_and_unlike_sizes_are_not_a_series(self):
+        code, out = run_audit(self.row([self.W, self.W, self.W], [300000, 2000000]))
+        self.assertNotIn('row of', out)
+        code, out = run_audit(self.row([self.W, int(self.W * 1.5), self.W], [300000, 300000]))
+        self.assertNotIn('row of', out)
+
+
+if __name__ == '__main__':
+    unittest.main()
