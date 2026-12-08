@@ -7,7 +7,8 @@ Prints per slide: tag size, title size/length, effective text size (explicit, or
 from the shape, layout, master or deck defaults) under 12 pt outside the footer (12-19 pt
 is a note only), grey text, fonts other than Arial / Cambria Math (theme fonts resolved),
 shapes touching the slide edge, duplicate shape ids, the animation summary (clicks, effects
-whose target does not exist, text targets without their p:bldP entry) and, as notes, rows
+whose target does not exist, text targets without their p:bldP entry, wipes whose
+filter contradicts their direction) and, as notes, rows
 or columns of three or more similar pictures/cards with unequal sizes or gaps.
 Deck-wide: the same symbol typeset the same way. Exit code 1 if any problem is found.
 Nothing is written. Standard values live in the constants below; change them
@@ -25,7 +26,8 @@ SLIDE_W, EDGE = 12192000, 100000                          # shapes may not touch
 FOOTER_Y = 6419088                                        # footer zone starts here
 TITLE_MAX_CHARS = 62                                      # one line at 28 pt bold
 FONTS_OK = {'Arial', 'Cambria Math'}
-SERIES_SIZE_TOL, SERIES_GAP_TOL = 0.03, 60000              # series items: relative size spread, gap spread (EMU)
+SERIES_SIZE_TOL, SERIES_GAP_TOL = 0.03, 60000
+WIPE_FILTER = {'1': 'wipe(up)', '2': 'wipe(right)', '4': 'wipe(down)', '8': 'wipe(left)'}   # as PowerPoint saves Wipe From Top/Right/Bottom/Left              # series items: relative size spread, gap spread (EMU)
 MATH_CHARS = set('∫∑∂∇∝∞ΩΣΔℏ𝜴𝑓𝒌𝑬𝒋𝒗')   # math symbols typed as text in Cambria Math = wrong, must be native equations
 
 A = '{http://schemas.openxmlformats.org/drawingml/2006/main}'
@@ -438,6 +440,11 @@ def audit(z, n, part):
                         reported.add((s, ctn.get('grpId')))
                         problems.append('effect on text shape %s (grpId %s) has no matching p:bldP: PowerPoint may repair or ignore it'
                                         % (s, ctn.get('grpId')))
+                ae = ctn.find('.//' + P + 'animEffect')
+                want = WIPE_FILTER.get(ctn.get('presetSubtype')) if ctn.get('presetID') == '22' else None
+                if want and ae is not None and ae.get('filter', '').startswith('wipe(') and ae.get('filter') != want:
+                    problems.append('wipe on shape %s: subtype %s needs filter %s, has %s (plays in the wrong direction)'
+                                    % (s, ctn.get('presetSubtype'), want, ae.get('filter')))
                 prg = tgt.find('./' + P + 'txEl/' + P + 'pRg')
                 if prg is not None:
                     npar = len(el.findall('./' + P + 'txBody/' + A + 'p'))

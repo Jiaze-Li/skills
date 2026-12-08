@@ -50,8 +50,12 @@ def _p(tag: str) -> str:
     return f"{{{NS_P}}}{tag}"
 
 
-# Wipe: filter direction -> PowerPoint presetSubtype (side the wipe starts from).
+# Wipe travel direction -> PowerPoint presetSubtype (side it starts from) and the filter
+# PowerPoint writes with it. The filter names the opposite side: "From Top" (travels down)
+# is subtype 1 with filter wipe(up), as in decks saved by PowerPoint.
 _WIPE_SUBTYPE = {"down": 1, "left": 2, "up": 4, "right": 8}
+_WIPE_FILTER = {"down": "wipe(up)", "left": "wipe(right)", "up": "wipe(down)", "right": "wipe(left)"}
+_FILTER_DIRECTION = {v: k for k, v in _WIPE_FILTER.items()}
 _PRESETS = {"appear": 1, "fade": 10, "wipe": 22}
 
 
@@ -174,7 +178,7 @@ def _set_visibility(parent, ids, eff, value, delay):
 
 
 def _anim_effect(parent, ids, eff, transition):
-    filt = "fade" if eff.kind == "fade" else f"wipe({eff.direction})"
+    filt = "fade" if eff.kind == "fade" else _WIPE_FILTER[eff.direction]
     ae = _el(parent, "animEffect", transition=transition, filter=filt)
     cb = _el(ae, "cBhvr")
     _el(cb, "cTn", id=ids(), dur=eff.dur_ms)
@@ -330,7 +334,7 @@ def set_timing(slide_xml: bytes, seq: Sequence, *, replace: bool = False) -> byt
 def summarize(slide_xml: bytes) -> list:
     """Read the main sequence back: ``[[kind, [[(spid, preset, paragraph), ...] per step]] per click]``.
 
-    ``preset`` is e.g. ``"wipe(down)"``, ``"fade"``, ``"appear"``, with ``"-exit"`` for exits.
+    ``preset`` is e.g. ``"wipe-down"`` (travel direction), ``"fade"``, ``"appear"``, with ``"-exit"`` for exits.
     """
     root = LET.fromstring(slide_xml)
     main = next((c for c in root.iter(_p("cTn")) if c.get("nodeType") == "mainSeq"), None)
@@ -347,6 +351,8 @@ def summarize(slide_xml: bytes) -> list:
                 ctn = eff.find(_p("cTn"))
                 ae = ctn.find(f".//{_p('animEffect')}")
                 name = ae.get("filter") if ae is not None else "appear"
+                if name in _FILTER_DIRECTION:
+                    name = "wipe-" + _FILTER_DIRECTION[name]   # travel direction, as passed to wipe()
                 if ctn.get("presetClass") == "exit":
                     name += "-exit"
                 tgt = ctn.find(f".//{_p('spTgt')}")

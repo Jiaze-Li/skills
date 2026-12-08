@@ -49,13 +49,15 @@ class StructureTests(unittest.TestCase):
         nodes = effect_nodes(xml)
         self.assertEqual([n.get("nodeType") for n in nodes], ["clickEffect", "afterEffect", "clickEffect"])
         self.assertEqual([n.get("presetID") for n in nodes], ["22", "22", "10"])
-        self.assertEqual(nodes[0].get("presetSubtype"), "1")          # wipe(down) starts from the top
+        self.assertEqual(nodes[0].get("presetSubtype"), "1")          # "From Top" ...
+        # ... paired with the filter PowerPoint itself writes for it (wipe(down) plays bottom-up)
+        self.assertEqual(nodes[0].find(".//" + P + "animEffect").get("filter"), "wipe(up)")
         # the second wipe's slot starts when the first ends
         slots = [n.getparent().getparent().getparent() for n in nodes]
         delays = [s.find(P + "stCondLst/" + P + "cond").get("delay") for s in slots]
         self.assertEqual(delays, ["0", "500", "0"])
         self.assertEqual(ab.summarize(xml), [
-            ["click", [[(2, "wipe(down)", None)], [(3, "wipe(down)", None)]]],
+            ["click", [[(2, "wipe-down", None)], [(3, "wipe-down", None)]]],
             ["click", [[(4, "fade", None)]]],
         ])
         root = LET.fromstring(xml)
@@ -73,6 +75,7 @@ class StructureTests(unittest.TestCase):
         third_slot = nodes[2].getparent().getparent().getparent()
         self.assertEqual(third_slot.find(P + "stCondLst/" + P + "cond").get("delay"), "800")
         self.assertEqual(nodes[0].get("presetSubtype"), "8")
+        self.assertEqual(nodes[0].find(".//" + P + "animEffect").get("filter"), "wipe(left)")
 
     def test_paragraph_reveal_and_auto_start(self):
         sp = text_sp(2, ("line 0", "", "line 2"))
@@ -85,7 +88,7 @@ class StructureTests(unittest.TestCase):
         self.assertEqual(conds[1].find(P + "tn").get("val"), "2")
         self.assertEqual([n.get("nodeType") for n in effect_nodes(xml)], ["afterEffect", "clickEffect"])
         self.assertEqual([(b.get("spid"), b.get("build")) for b in root.iter(P + "bldP")], [("2", "p")])
-        self.assertEqual(ab.summarize(xml)[1], ["click", [[(2, "wipe(down)", 2)]]])
+        self.assertEqual(ab.summarize(xml)[1], ["click", [[(2, "wipe-down", 2)]]])
 
     def test_exit_gets_its_own_build_group(self):
         seq = ab.Sequence().click(ab.fade(2)).click(ab.fade(2, exit=True))

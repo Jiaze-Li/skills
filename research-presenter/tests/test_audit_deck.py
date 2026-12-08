@@ -121,6 +121,22 @@ class BuildEntryTests(unittest.TestCase):
             self.assertIn('1 click(s), 1 effect(s)', out)
 
 
+class WipeDirectionTests(unittest.TestCase):
+    def wipe(self, subtype, filt):
+        t = timing('presetID="22" grpId="0"', '<p:bldLst><p:bldP spid="50" grpId="0" animBg="1"/></p:bldLst>')
+        t = t.replace('presetID="1" ', '').replace('presetSubtype="0"', 'presetSubtype="%s"' % subtype)
+        return t.replace('</p:set>', '</p:set><p:animEffect transition="in" filter="%s"><p:cBhvr><p:cTn id="7" dur="500"/>'
+                         '<p:tgtEl><p:spTgt spid="50"/></p:tgtEl></p:cBhvr></p:animEffect>' % filt)
+
+    def test_powerpoint_pairs_pass_and_a_contradicting_filter_is_a_problem(self):
+        for sub, filt in (('1', 'wipe(up)'), ('8', 'wipe(left)')):
+            code, out = run_audit(BOX, self.wipe(sub, filt))
+            self.assertEqual(code, 0, out)
+        code, out = run_audit(BOX, self.wipe('1', 'wipe(down)'))
+        self.assertEqual(code, 1)
+        self.assertIn('plays in the wrong direction', out)
+
+
 class SeriesTests(unittest.TestCase):
     W, H, Y = 2500000, 2000000, 2500000
 
