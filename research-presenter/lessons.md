@@ -5,3 +5,6 @@ Lessons from real sessions with Jack that are generalizable but not yet confirme
 Format: `- YYYY-MM-DD · target file/section · observed difference → principle`
 
 <!-- entries below -->
+- 2026-12-09 · format.md / 2. Equations (or representation.md) · rewrote Ω_n^orb(k) below the Kubo formula vs. boxing the term in-place with an arrow to the short explanation → When explaining one term inside a main equation, highlight it in-place (box + arrow) rather than repeating the symbol on a new line.
+- 2026-12-09 · content.md / Message and reasoning · wrote only curve thresholds ("saturates above ~12 nm") vs. stating what the saturation proves physically → Observations exist to establish a conclusion: when summarizing a data trend (growth, saturation, peak), state the physical picture it proves (e.g. finite diffusion length, complete absorption), not just the axis value.
+- 2026-12-09 · content.md / Message and reasoning · put minor sample-thickness caveats and self-undermining qualifications ("Partly amplified...") on the headline result slide → Presentations need not state every fact—ensure every claim is factual, then selectively highlight the key points; place secondary caveats in the dedicated discussion/summary slide rather than undercutting the headline result upfront.
