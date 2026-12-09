@@ -45,6 +45,7 @@ Before creating or changing any actual slide, including a small figure or layout
 | `deck_install.py` | Safe close, backup, install, reopen and cleanup for deck writes |
 | `equation_builder.py` | Native editable equations (OMML); API: `python3 equation_builder.py` |
 | `animation_builder.py` | Click animation (`p:timing`) from logical clicks; API: `python3 animation_builder.py` |
+| `lessons.md` | Candidate lessons awaiting recurrence (Learning from sessions) |
 
 ## Template (default)
 
@@ -55,7 +56,7 @@ Copy template.pptx into the project folder; never edit the template. It carries 
 - An existing deck is the authoritative artifact. Read its saved current state, preserve Jack's edits and keep a recoverable backup before editing (build-workflow.md). Do not open scratch/test copies in PowerPoint unless he asks; do not close unrelated presentations.
 - **Change the presentation freely; ask before changing the substance.** Wording, formatting, layout, placement, sizing, styling, crops, labels, click design and representation choices within the discussed scope are yours while they keep the meaning; his hand placement conveys intent, not exact coordinates. Ask first, unless Jack explicitly authorized that particular change, before you change approved scientific content (claims, equation chains, conclusions, the substance of an approved title), delete or substantively replace anything he wrote or hand-edited (text, equations, figures, data; rebuilding a figure he edited counts), or touch slides outside the requested scope. A better argument or figure is a reason to propose, not to overwrite. Example: showing fewer panels of a figure larger, with the full figure on a backup slide you add, is presentation if the approved claim, evidential balance and material qualifications survive; dropping the figure from the deck is deletion.
 - A new deck or major restructure authorizes independent content and representation design within that request, not silent reversal of explicitly confirmed physics or destruction of user work. Flag unresolved scientific choices. Otherwise proceed without an intermediate approval gate.
-- Never change the skill itself without Jack's authorization. Do not create check copies or session debris in his project directory. Clean up only files created by this session, never someone else's files or live Office lock files.
+- Never change the skill itself without Jack's authorization; propose changes as in Learning from sessions. Do not create check copies or session debris in his project directory. Clean up only files created by this session, never someone else's files or live Office lock files.
 
 ## Talk notes (Obsidian)
 
@@ -64,3 +65,13 @@ For a new deck, restructure, or changed slide order/main message, sync the desig
 ## Maintenance
 
 Add a rule only when a recurring or consequential failure exposes a generalizable gap. Prefer reusable tools for deterministic operations, principles and examples for design judgment. Do not codify every one-off mistake or turn this skill into a workflow engine.
+
+## Learning from sessions
+
+The skill improves from real work with Jack, through conversation, not a command.
+
+- **When:** when a piece of work on a deck winds down (a revision round, or a build he then fixed) and Jack corrected you, redid your work by hand or stated a preference, offer briefly in his language to sum up what you learned (one sentence, no lesson list). Also do it whenever he asks in his own words (e.g. 总结一下这次学到的, 记下来, 以后别再这样). Skip it if nothing was corrected; never interrupt work in progress for it.
+- **Extract:** compare your first version, his final saved version and his corrections in the discussion. For each candidate lesson, state the observed difference and the general principle behind it, and sort it: one-off for this slide (drop); specific to this deck (talk notes, content.md); generalizable (skill). Check that the skill does not already say it; if it does and you missed it, say so instead of adding a duplicate.
+- **Recurrence:** read `lessons.md`. A generalizable lesson seen for the first time and not consequential goes there as a candidate. A lesson already present there, or a consequential one, becomes a proposed skill change. Candidates older than about three months that never recurred: propose deleting them in the same list.
+- **Propose, then write:** in plain language, show at most five items: what you will change, in which file and section, and the concrete wording or tool change. Write only what he approves, in natural conversation; his approval of a stated change counts as the authorization under Permissions. Change the skill on a branch of its repository and run its tests; commit and push only per his global rules. Recording a candidate in `lessons.md` also needs his OK, but may be approved together with the rest.
+- Keep entries short and concrete; promote or delete candidates rather than letting `lessons.md` grow into a second rulebook.
