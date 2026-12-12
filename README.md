@@ -24,9 +24,9 @@
 
 | Skill | 职责 | 何时使用 | 入口 |
 | --- | --- | --- | --- |
-| **Intent-driven Execution** | 理解真实意图、主动补全必要需求、建立可验证目标并在授权范围内自主迭代 | 开放式改进、功能探索、重构、调查或多阶段交付；简单明确任务直接执行 | [`intent-driven-execution/SKILL.md`](intent-driven-execution/SKILL.md) |
+| **Intent-driven Execution** | 把一句话目标写成五条（Goal、Metric、Constraints、Feedback、Termination），确认后自主执行到停止条件；改代码的部分交给 `deliver` | 开放式目标（迁移、提速、调查、功能探索、“自主推进”）；一句话能说清的改动和问答直接做 | [`intent-driven-execution/SKILL.md`](intent-driven-execution/SKILL.md) |
 
-该 Skill 是跨领域方法，不替代 Engineering Workflow、领域 Skill 或项目授权规则。
+该 Skill 是跨领域方法，不替代 [`deliver`](https://github.com/Jiaze-Li/agent-delivery)、领域 Skill 或项目授权规则：它负责把目标写成五条并决定做什么，每个代码 PR 仍由 deliver 交付。
 
 ## 新增与维护约定
 

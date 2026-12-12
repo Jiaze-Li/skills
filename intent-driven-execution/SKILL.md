@@ -1,66 +1,62 @@
 ---
 name: intent-driven-execution
-description: Interpret the user's actual intent, discover necessary requirements beyond examples, and translate open-ended improvement, feature, investigation, refactoring or multi-step delivery requests into verifiable goals and bounded autonomous execution. Use when the user wants an agent to solve a problem rather than mechanically implement a list (e.g. “太慢了”, “我想加一个参数包”, “自主探索并完成”, “推进 V2 落地”). For discussion, provide a task brief or decision support, not unrequested execution. For simple explicit edits, execute directly without additional ceremony.
+description: Turn an open-ended goal said in plain language (migration, speed-up, investigation, feature exploration, “自主推进”, “自主探索”, “太慢了”, “推进 V2 落地”) into five lines — Goal, Metric, Constraints, Feedback, Termination — get the user's OK, then execute on its own until the stop condition. Not for changes that fit in one sentence or for questions; do those directly.
 ---
 
 # Intent-driven Execution
 
-## Purpose
+Use when the user names an outcome but not a full checklist. For a change you could describe in one sentence, or a question, skip this skill and just do it.
 
-Solve the user's actual problem, not merely the literal examples or the first proposed solution. Reduce the user's coordination burden while preserving their authority over goals, product/scientific semantics, consequential trade-offs and authorization.
+## Step 1: write five lines, then wait
 
-This is a cross-domain thinking and execution skill, not a replacement for repository instructions, engineering delivery workflows, domain skills or permissions. Do not add mandatory review gates, infrastructure, agents, forms or reports just to use this skill.
+Look at the current state first (repo, issues, data), only enough to make the lines concrete. Then reply in the user's language with only these five lines:
 
-## 1. Understand intent before committing to a solution
+- **Goal:** what is true when done, in the user's terms. The outcome, not the first fix.
+- **Metric:** something measurable that shows the goal is met: a count, a time, a pass/fail list. No invented scores.
+- **Constraints:** 默认红线 (below) plus limits specific to this task.
+- **Feedback:** how you check the Metric yourself, without the user: tests, measurements, comparison with old results. Name anything only the user can check.
+- **Termination:** stop when the target is reached. Also stop and report when the same approach fails twice, or when the next step needs the user (a decision, a lab or Mac test, an authorization).
 
-- Distinguish the desired outcome, explicit requirements, constraints, illustrative examples and tentative implementation ideas. Examples are evidence of intent, not an exhaustive specification unless the user explicitly limits scope. Explicit requirements and scope limits remain binding.
-- Infer the problem behind the request from the user's workflow and existing context. Inspect the relevant system, existing conventions, available evidence and current state rather than relying on assumptions or asking the user to enumerate details discoverable by the agent.
-- Discover necessary adjacent requirements, dependencies, failure modes and end-to-end usage scenarios. Cover the actual relevant surface, not just the fields or cases named in the request.
-- Do not silently broaden the goal. Treat necessary completion as in scope; judge optional improvements by their net value; defer unrelated work. If a different goal seems more valuable, explain the distinction rather than substituting it without authorization.
-- Distinguish a request to discuss, investigate, plan or draft instructions from authorization to implement or operate. A broad goal is not permission to take every possible action.
+Wait for “行” or a correction. Apply a correction without asking again. After the OK, execute without further questions until a Termination condition fires.
 
-## 2. Choose the right feedback model
+If the user only asked to discuss or plan, the five lines are the result: do not execute.
 
-Scale formalization to the task. Simple tasks need no separate brief. For substantial work, maintain a short working definition of the objective, evidence/acceptance criteria, hard constraints, authorized scope, reasonable effort budget and stop/escalation conditions. State material assumptions; do not require the user to fill out a template or approve routine technical decisions.
+## 默认红线 (always part of Constraints; the user never has to write them)
 
-| Task | Feedback / completion model |
-| --- | --- |
-| Optimization | Measure a representative baseline; optimize the actual outcome with comparable measurements and quality guardrails. |
-| Feature | Discover complete relevant user journeys; verify functional acceptance scenarios, including persistence, failure and recovery where relevant. |
-| Investigation | Test hypotheses against evidence; distinguish established facts, uncertainty and unresolved alternatives. Do not implement unrequested fixes. |
-| Refactoring | Verify architectural invariants and behavior/scientific parity; address root causes rather than cosmetic metrics. |
-| Multi-step delivery / migration | Maintain the actual blockers to the agreed end state; verify each resolution and re-evaluate readiness. |
-| Decision | Compare alternatives, evidence, benefits, costs and trade-offs; return the material decision to the user when it belongs to them. |
+- Never meet the Metric by weakening tests, checks or data, and never hide errors.
+- Old data is never deleted or rewritten. Formal data migration or cutover waits for the user's explicit word (e.g. “开始迁移”).
+- Loading a config or parameter pack never starts real instrument activity.
+- Never guess what scientific data means to get past a blocker; ask.
+- Merging: the user's own repos (Jiaze-Li/*) merge when all checks pass, then tell the user. Other people's repos (e.g. nbb2026/Transport-all): tell the user before merging. Changes to instrument control wait for the user's lab test. Releases only on the user's word. Stricter repository or project rules, and the `deliver` merge gate, win.
+- No screen control of the user's computer when a terminal or the cloud can do it.
 
-A numerical objective is useful only when it represents the actual goal and is reliably measurable. Do not invent scores or optimize proxy metrics at the expense of correctness, usability, safety or total cost. If the task lacks an objective oracle, use evidence-backed acceptance criteria and escalate genuinely subjective choices.
+## Step 2: execute
 
-## 3. Execute a bounded closed loop
+Repeat: find the biggest gap to the Metric, make the smallest change that follows existing conventions, check it with Feedback, keep it or revert it. Cover what the goal needs beyond the named examples (all modes, save/restart/failure paths), and defer unrelated improvements. One PR or one passing test is not done; Termination is done.
 
-When implementation is authorized:
+**Code changes go through `deliver`** when it is installed (agent-delivery). Each piece that changes code becomes one deliver Draft PR: its goal is that piece, and its acceptance is taken from the Metric and Feedback lines that piece serves. Do not re-ask the user to agree that PR's plan; the five lines are the agreement. Investigation, measurement and decision work stays in this skill. Without deliver, use the repository's normal PR process.
 
-1. Discover the current state and establish a baseline or acceptance scenarios.
-2. Select the highest-value next action toward the agreed outcome, using existing project conventions and the simplest reliable approach.
-3. Implement, test and observe actual results. Use safe, isolated and reversible experiments where appropriate.
-4. Retain validated improvements, revert failed experiments without discarding user work, and re-evaluate remaining gaps. Update the working task definition if evidence reveals an omission within scope.
-5. Continue while useful authorized work remains. Completing one edit, test, or PR is not necessarily completing the goal. Use the existing delivery process for each change; never bypass its controls.
-6. Stop when the agreed outcome is evidenced, further benefit is immaterial relative to cost, the budget is reached, or a genuine blocker prevents further meaningful work. Preserve useful progress and state the next action.
+## Step 3: report
 
-Do not loop for its own sake. Use a finite, proportionate resource budget and evidence-based stopping conditions; do not impose universal iteration counts or thresholds. If no budget is supplied, choose a conservative initial bound appropriate to the task and disclose it when material. Never claim a global optimum from a finite search.
+No progress updates. When you stop, send:
 
-## 4. Authority and scope discipline
+- one line: the result against the Metric;
+- what the user must do next, if anything (a command to run, a decision).
 
-- The agent owns ordinary investigation, implementation, sequencing, verification and necessary requirement discovery within the authorized scope. The user owns intent, scientific/product meaning, priorities and material trade-offs.
-- Ask only when ambiguity materially changes the outcome and cannot be resolved from evidence, when a consequential trade-off needs the user, or when an action requires separate authorization. Continue independent safe work where possible; batch genuine decision requests.
-- Preserve existing hard constraints, data integrity, user work and authorization gates. Do not infer permission for formal data migration, release, merge, destructive edits, real instrument operation or external actions from a general goal. Follow explicit approvals and applicable project rules. Never invent data meanings to clear a blocker.
-- Keep solutions simple. Prefer existing infrastructure and minimal sufficient changes over speculative generalization. Never reduce test validity, hide errors, change metrics/checks to manufacture success, or mark work complete without evidence.
-- If tools or access are missing, report the limitation and what is still unverified; do not fabricate execution.
+Add evidence, assumptions or remaining limits only when they change the user's decision. If you stopped after two failures, say in one or two lines where it is stuck and what was tried.
 
-## 5. Examples (illustrative, not fixed recipes)
+## Example
 
-- **“测试太慢了，开发也太慢了”**: distinguish test execution, compilation, agent work, waiting and rework; measure the end-to-end feedback cycle, then iterate on the largest avoidable bottleneck while preserving final test quality and isolation. Do not assume faster tests alone solve the actual problem.
-- **“PPMS 持久化一下，比如 Zurich 状态、仪器地址；再加个实验参数包，比如温度和场步长”**: inspect all relevant settings and measurement modes; distinguish last-used configuration, named reusable experimental presets and transient runtime state. Discover the complete relevant parameter set and necessary save/load/restart/failure scenarios. Preserve measurement semantics; loading configuration must not autonomously initiate real hardware activity. Avoid speculative cloud sync or unrelated features.
-- **“我要正式迁移到 V2”**: understand the actual daily-use end state; discover necessary blockers beyond the issue list; repair, rehearse on isolated copies, compare data and exercise core workflows. Distinguish blocking issues from deferrable debt. Require evidence of no unexpected data loss or wrong mapping, and follow existing separate authorizations for real data writes, cutover and release. Do not guess unknown scientific data or treat issue closure as proof of readiness.
+User: “使用 intent-driven-execution。我现在的目标是完成 V2 迁移，并能正式投入日常科研使用。你自主推进。”
 
-## 6. Deliver
+First reply:
 
-Report the actual outcome and evidence, necessary scope discovered beyond the examples, material decisions and assumptions, remaining limitations or blockers, and whether the stop condition was reached. For a brief or discussion request, deliver the appropriate concise objective and execution instructions instead. Avoid redundant process narration; the user should not have to manage the agent's routine work.
+- **Goal:** SpinLab V2 能替代旧版，日常分析都在 V2 里做
+- **Metric:** 常用的几种测量（如 3ω、AHE、IV、RT）都能导入、算出结果、出图
+- **Constraints:** 默认红线；旧版保留可用
+- **Feedback:** 每种测量用真实数据跑一遍，和旧版结果对比一致
+- **Termination:** 每种都对上就停；同一问题失败两次停下报告；需要你在 Mac 上测试时停下给命令
+
+User: “行”. The agent finds the gaps; each code fix goes out as a deliver PR whose acceptance is “这种测量和旧版结果一致”. Final report: “4 种里 3 种已和旧版对上，RT 的单位换算还差一处。你在 Mac 上跑下面这条命令确认 3ω。”
+
+For “最近开发太慢了，自主探索怎么提高效率”, the Metric would be something like “从提需求到 PR 合并的时间”, with a measured baseline before any change.
