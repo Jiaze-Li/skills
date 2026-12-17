@@ -15,9 +15,9 @@ Look at the current state first (repo, issues, data), only enough to make the li
 - **Metric:** something measurable that shows the goal is met: a count, a time, a pass/fail list. No invented scores.
 - **Constraints:** 默认红线 (below) plus limits specific to this task.
 - **Feedback:** how you check the Metric yourself, without the user: tests, measurements, comparison with old results. Name anything only the user can check.
-- **Termination:** stop when the target is reached. Also stop and report when the same approach fails twice, or when the next step needs the user (a decision, a lab or Mac test, an authorization).
+- **Termination:** stop when Feedback proves the Metric, an agreed limit is reached, or no authorized work can make progress. Report unmet criteria as incomplete.
 
-Wait for “行” or a correction. Apply a correction without asking again. After the OK, execute without further questions until a Termination condition fires.
+Wait for “行” or a correction. Apply a correction without asking again. A `/goal` explicitly confirming these five lines also counts as approval. It grants no extra permissions.
 
 If the user only asked to discuss or plan, the five lines are the result: do not execute.
 
@@ -32,9 +32,11 @@ If the user only asked to discuss or plan, the five lines are the result: do not
 
 ## Step 2: execute
 
-Repeat: find the biggest gap to the Metric, make the smallest change that follows existing conventions, check it with Feedback, keep it or revert it. Cover what the goal needs beyond the named examples (all modes, save/restart/failure paths), and defer unrelated improvements. One PR or one passing test is not done; Termination is done.
+Repeat: find the biggest gap to the Metric, make the smallest change that follows existing conventions, check it with Feedback, keep it or revert it. Cover what the goal needs beyond the named examples (all modes, save/restart/failure paths), and defer unrelated improvements. After each PR, recheck the original Metric and continue until Termination.
 
-**Code changes go through `deliver`** when it is installed (agent-delivery). Each piece that changes code becomes one deliver Draft PR: its goal is that piece, and its acceptance is taken from the Metric and Feedback lines that piece serves. Do not re-ask the user to agree that PR's plan; the five lines are the agreement. Investigation, measurement and decision work stays in this skill. Without deliver, use the repository's normal PR process.
+After two failures with the same approach, stop retrying it. Try a materially different authorized approach if the evidence supports it. If a step needs a user decision, test or permission, pause only that step. Finish independent work and batch unresolved questions.
+
+**For code changes, explicitly invoke `deliver`** when installed (agent-delivery). Pass the approved five lines to its controller. They cover necessary technical dependencies and PR splits within Constraints, without a new sign-off per PR. Derive each Draft PR’s acceptance from Metric and Feedback. Keep all reserved decisions with the user. Without `deliver`, follow the repository’s normal PR process.
 
 ## Step 3: report
 
@@ -43,7 +45,7 @@ No progress updates. When you stop, send:
 - one line: the result against the Metric;
 - what the user must do next, if anything (a command to run, a decision).
 
-Add evidence, assumptions or remaining limits only when they change the user's decision. If you stopped after two failures, say in one or two lines where it is stuck and what was tried.
+Add evidence, assumptions or remaining limits only when they change the user's decision. If blocked, briefly state what failed, what you tried and what would unblock it.
 
 ## Example
 
@@ -55,8 +57,8 @@ First reply:
 - **Metric:** 常用的几种测量（如 3ω、AHE、IV、RT）都能导入、算出结果、出图
 - **Constraints:** 默认红线；旧版保留可用
 - **Feedback:** 每种测量用真实数据跑一遍，和旧版结果对比一致
-- **Termination:** 每种都对上就停；同一问题失败两次停下报告；需要你在 Mac 上测试时停下给命令
+- **Termination:** 各项验证通过后停止。同一方法失败两次就换有依据的办法。需要你实测的先搁置，其他能做的做完后集中报告
 
-User: “行”. The agent finds the gaps; each code fix goes out as a deliver PR whose acceptance is “这种测量和旧版结果一致”. Final report: “4 种里 3 种已和旧版对上，RT 的单位换算还差一处。你在 Mac 上跑下面这条命令确认 3ω。”
+User: “/goal 确认以上五条，开始验证，先不正式迁移。” The agent invokes `deliver` for code fixes and checks each workflow. Final report: “4 种里 3 种已和旧版对上。3ω 还需要你在 Mac 上跑下面这条命令验证。未正式迁移。”
 
 For “最近开发太慢了，自主探索怎么提高效率”, the Metric would be something like “从提需求到 PR 合并的时间”, with a measured baseline before any change.
