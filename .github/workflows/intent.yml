@@ -1,0 +1,30 @@
+name: Check Intent
+'on':
+  pull_request:
+    paths:
+      - intent-driven-execution/SKILL.md
+      - .github/workflows/intent.yml
+permissions:
+  contents: read
+jobs:
+  intent:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate metadata and five-line agreement
+        run: |
+          ruby -ryaml <<'RUBY'
+          file = File.read("intent-driven-execution/SKILL.md")
+          _, header, body = file.split(/^---\r?\n/, 3)
+          abort "Missing frontmatter" unless file.start_with?("---") && body
+          meta = YAML.safe_load(header)
+          abort "Invalid name" unless meta["name"] == "intent-driven-execution"
+          abort "Missing description" unless meta["description"].is_a?(String) && !meta["description"].strip.empty?
+          agreement, safeguards = body.split(/^## 默认红线/, 2)
+          abort "Missing safeguards" unless safeguards
+          %w[Goal Metric Constraints Feedback Termination].each do |key|
+            abort "Missing #{key}" unless agreement.include?("- **#{key}:**")
+          end
+          RUBY
