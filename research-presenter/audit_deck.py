@@ -419,6 +419,9 @@ def audit(z, n, part):
         if c > 1:
             problems.append('duplicate shape id %s' % sid)
     problems += eq_checks(root, n)
+    for jc_ in root.iter(M_NS + 'jc'):
+        if 'val' in jc_.attrib or (M_NS + 'val') not in jc_.attrib:
+            problems.append('m:jc missing m:val namespace prefix (PowerPoint may repair)')
     info += series_notes(items)
     # animation
     tm = root.find(P + 'timing')
