@@ -28,7 +28,8 @@ TITLE_MAX_CHARS = 62                                      # one line at 28 pt bo
 FONTS_OK = {'Arial', 'Cambria Math'}
 SERIES_SIZE_TOL, SERIES_GAP_TOL = 0.03, 60000
 WIPE_FILTER = {'1': 'wipe(up)', '2': 'wipe(right)', '4': 'wipe(down)', '8': 'wipe(left)'}   # as PowerPoint saves Wipe From Top/Right/Bottom/Left              # series items: relative size spread, gap spread (EMU)
-MATH_CHARS = set('∫∑∂∇∝∞ΩΣΔℏ𝜴𝑓𝒌𝑬𝒋𝒗')   # math symbols typed as text in Cambria Math = wrong, must be native equations
+MATH_CHARS = set('∫∑∂∇∝∞ΩΣΔℏ𝜴𝑓𝒌𝑬𝒋𝒗θσλτ')   # math symbols typed as plain text = wrong, must be native equations
+TYPED_SUB_RE = re.compile(r'(?<![A-Za-z0-9_/])[A-Za-zα-ωΑ-Ω]_[A-Za-z0-9]+(?![A-Za-z0-9_/])')
 
 A = '{http://schemas.openxmlformats.org/drawingml/2006/main}'
 P = '{http://schemas.openxmlformats.org/presentationml/2006/main}'
@@ -390,9 +391,9 @@ def audit(z, n, part):
         for (szv, how), ts in small.items():
             info.append('note: %.1f pt%s text in %r: %r (fine for a remark; wrong if the audience is meant to read it)'
                         % (szv / 100, how, name, ''.join(ts)[:30]))
-        for r_ in el.iter(A + 'r'):                         # symbols typed as text runs in the math font (not native equation)
+        for r_ in el.iter(A + 'r'):                         # math symbols or underscore subscripts typed as plain text runs (not native equation)
             rp_, t_ = r_.find(A + 'rPr'), r_.find(A + 't')
-            if _latin(rp_) == 'Cambria Math' and t_ is not None and t_.text and (set(t_.text) & MATH_CHARS):
+            if t_ is not None and t_.text and ((set(t_.text) & MATH_CHARS) or TYPED_SUB_RE.search(t_.text)):
                 problems.append('math symbols typed as plain text in %r: %r (use a native equation, same as the other formulas)' % (name, t_.text[:30]))
         if is_title:
             title = ''.join(r[0] for r in rs)
