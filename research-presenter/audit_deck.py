@@ -29,7 +29,10 @@ FONTS_OK = {'Arial', 'Cambria Math'}
 SERIES_SIZE_TOL, SERIES_GAP_TOL = 0.03, 60000
 WIPE_FILTER = {'1': 'wipe(up)', '2': 'wipe(right)', '4': 'wipe(down)', '8': 'wipe(left)'}   # as PowerPoint saves Wipe From Top/Right/Bottom/Left              # series items: relative size spread, gap spread (EMU)
 MATH_CHARS = set('∫∑∂∇∝∞ΩΣΔℏ𝜴𝑓𝒌𝑬𝒋𝒗θσλτ')   # math symbols typed as plain text = wrong, must be native equations
-TYPED_SUB_RE = re.compile(r'(?<![A-Za-z0-9_/])[A-Za-zα-ωΑ-Ω]_[A-Za-z0-9]+(?![A-Za-z0-9_/])')
+TYPED_SUB_RE = re.compile(
+    r'(?<![A-Za-z0-9_/])[A-Za-zα-ωΑ-Ω]_[A-Za-z0-9]+(?![A-Za-z0-9_/])'
+    r'|(?<![A-Za-z0-9_.])(?:t2g|eg|EF|pz|px\+y)(?![A-Za-z0-9_.])'
+)
 
 A = '{http://schemas.openxmlformats.org/drawingml/2006/main}'
 P = '{http://schemas.openxmlformats.org/presentationml/2006/main}'
