@@ -24,9 +24,9 @@ class DocTests(unittest.TestCase):
         self.assertEqual(len(ab.summarize(xml)), 1)
 
     def test_docstrings_name_every_public_function(self):
-        for mod, names in ((eb, ['r', 'op', 'text_run', 'vec', 'group', 'sub', 'sup', 'subsup', 'frac', 'integral',
+        for mod, names in ((eb, ['r', 'op', 'text_run', 'prose', 'vec', 'group', 'sub', 'sup', 'subsup', 'frac', 'integral',
                                  'summation', 'delim', 'hat', 'bar', 'vec_arrow', 'append_equation_to_slide_xml',
-                                 'patch_slide_in_pptx']),
+                                 'append_mixed_to_slide_xml', 'patch_slide_in_pptx']),
                            (ab, ['appear', 'fade', 'wipe', 'Sequence', 'set_timing', 'summarize'])):
             for n in names:
                 self.assertTrue(callable(getattr(mod, n)), n)

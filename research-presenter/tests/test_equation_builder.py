@@ -387,6 +387,44 @@ class EquationBuilderTests(unittest.TestCase):
         self.assertEqual(children[-1].tag, f"{P}extLst")
         self.assertEqual(children[-2].tag, f"{MC}AlternateContent")
 
+    def test_append_mixed_to_slide_xml_and_audit(self):
+        with tempfile.TemporaryDirectory() as td:
+            src = Path(td) / "src.pptx"
+            dst = Path(td) / "dst.pptx"
+            _minimal_pptx(src)
+
+            def mutator(xml: bytes) -> bytes:
+                out, sid = eb.append_mixed_to_slide_xml(
+                    xml,
+                    [eb.prose("In-plane ", bold=True, color="1F3864"), [eb.sub("H", eb.op("k"))], " saturation"],
+                    ["Second line with ", [eb.sub("t", eb.op("2g")), eb.op("–"), eb.sub("e", eb.op("g"))]],
+                    x=800000,
+                    y=2000000,
+                    cx=5000000,
+                    cy=900000,
+                    size_pt=20.0,
+                )
+                self.assertEqual(sid, 3)
+                return out
+
+            eb.patch_slide_in_pptx(str(src), str(dst), 1, mutator)
+            proc = subprocess.run(
+                [sys.executable, str(ROOT / "audit_deck.py"), str(dst), "1"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stdout + proc.stderr)
+            self.assertIn("0 problem(s)", proc.stdout)
+
+            with zipfile.ZipFile(dst, "r") as z:
+                root = ET.fromstring(z.read("ppt/slides/slide1.xml"))
+                choice = root.find(f".//{MC}Choice")
+                self.assertIsNotNone(choice)
+                self.assertEqual(len(choice.findall(f".//{A14}m/{M}oMathPara/{M}oMath")), 2)
+                for jc in choice.iter(f"{M}jc"):
+                    self.assertIn(f"{M}val", jc.attrib)
+
 
 if __name__ == "__main__":
     unittest.main()

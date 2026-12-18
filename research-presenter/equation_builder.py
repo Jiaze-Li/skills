@@ -15,6 +15,7 @@ a bare string is a math-italic run)::
     r(t, sty="i")                  # "i" | "p" | "b" | "bi"
     op(t)                          # upright math: operators, numbers, word labels
     text_run(t)                    # normal prose text (m:nor)
+    prose(t, bold=False, color=None, size_pt=None)  # Arial run for mixed paragraphs
     vec(t, italic=True)            # bold vector; italic=False for bold upright
     group(*items)
     sub(base, sub)   sup(base, sup)   subsup(base, sub, sup)
@@ -31,6 +32,10 @@ Slides::
         name="Equation", shape_id=None, fallback_text=None) -> (bytes, shape_id)
         # each line is one positional argument (a list of nodes): line1, line2 -- not [line1, line2]
         # para_align: l | ctr | r | just;  omath_align: left | center | right | centerGroup
+    append_mixed_to_slide_xml(xml, *paragraphs, x=, y=, cx=, cy=, para_align="l",
+        size_pt=20.0, color="000000", font="Arial", math_font="Cambria Math",
+        name="MixedText", shape_id=None, fallback_text=None) -> (bytes, shape_id)
+        # each paragraph is a sequence of str / prose(...) / [MathNode, ...] inline equations
     patch_slide_in_pptx(src, dst, slide_number, mutate)
         # 1-based slide_number in presentation order; mutate(bytes) -> bytes; dst must not exist
 
@@ -999,6 +1004,147 @@ def append_equation_to_slide_xml(
         fallback_text=fallback_text,
     )
     insert_shape(root, eq_shape)
+    return LET.tostring(root, encoding="utf-8", xml_declaration=True), sid
+
+
+@dataclass(frozen=True)
+class ProseRun:
+    """Styled Arial text run for ``append_mixed_to_slide_xml``."""
+    text: str
+    bold: bool = False
+    color: str | None = None
+    size_pt: float | None = None
+
+
+def prose(
+    text: str,
+    *,
+    bold: bool = False,
+    color: str | None = None,
+    size_pt: float | None = None,
+) -> ProseRun:
+    """Return a styled Arial run for use inside ``append_mixed_to_slide_xml``."""
+    return ProseRun(text=text, bold=bold, color=color, size_pt=size_pt)
+
+
+def build_mixed_shape(
+    *paragraphs: Sequence[str | ProseRun | Sequence[MathNode | str]],
+    shape_id: int,
+    name: str = "MixedText",
+    x: int,
+    y: int,
+    cx: int,
+    cy: int,
+    para_align: str = "l",
+    size_pt: float = 20.0,
+    color: str = "000000",
+    font: str = "Arial",
+    math_font: str = "Cambria Math",
+    fallback_text: str | None = None,
+) -> ET.Element:
+    """Build a ``mc:AlternateContent`` shape mixing Arial prose runs and inline OMML equations."""
+    if shape_id <= 0:
+        raise ValueError(f"shape_id must be positive, got {shape_id}")
+    if para_align not in _VALID_PARA_ALIGN:
+        raise ValueError(f"para_align must be one of {sorted(_VALID_PARA_ALIGN)}, got {para_align!r}")
+    if not paragraphs:
+        raise ValueError("at least one paragraph is required")
+    norm_color = normalize_color(color)
+
+    ac = ET.Element(_mc("AlternateContent"))
+    choice = ET.SubElement(ac, _mc("Choice"), {"Requires": "a14"})
+    sp_choice, tx_choice = _make_base_sp(shape_id=shape_id, name=name, x=x, y=y, cx=cx, cy=cy)
+    tx_choice.find(_a("bodyPr")).attrib.update({"wrap": "square", "lIns": "0", "tIns": "0", "rIns": "0", "bIns": "0"})
+
+    fb_lines: list[str] = []
+    for para in paragraphs:
+        p = ET.SubElement(tx_choice, _a("p"))
+        ET.SubElement(p, _a("pPr"), {"algn": para_align})
+        fb_parts: list[str] = []
+        for seg in para:
+            if isinstance(seg, str):
+                seg = ProseRun(text=seg)
+            if isinstance(seg, ProseRun):
+                r = ET.SubElement(p, _a("r"))
+                r_color = normalize_color(seg.color) if seg.color is not None else norm_color
+                r_size = seg.size_pt if seg.size_pt is not None else size_pt
+                r_pr = _make_a_rpr(EqStyle(size_pt=r_size, color=r_color, font=font))
+                if seg.bold:
+                    r_pr.set("b", "1")
+                r.append(r_pr)
+                t = ET.SubElement(r, _a("t"))
+                t.text = seg.text
+                fb_parts.append(seg.text)
+            elif isinstance(seg, Sequence):
+                m_el = ET.SubElement(p, _a14("m"))
+                m_el.append(
+                    build_omath_para(
+                        seg, align="left", size_pt=size_pt, color=norm_color, font=math_font
+                    )
+                )
+                fb_parts.append(_plain_text_for_lines([seg]))
+            else:
+                raise TypeError(f"unsupported paragraph segment: {type(seg).__name__}")
+        ET.SubElement(p, _a("endParaRPr"), {"lang": "en-US", "sz": str(int(round(size_pt * 100)))})
+        fb_lines.append("".join(fb_parts))
+    choice.append(sp_choice)
+
+    fallback = ET.SubElement(ac, _mc("Fallback"))
+    sp_fb, tx_fb = _make_base_sp(shape_id=shape_id, name=name, x=x, y=y, cx=cx, cy=cy)
+    tx_fb.find(_a("bodyPr")).attrib.update({"wrap": "square", "lIns": "0", "tIns": "0", "rIns": "0", "bIns": "0"})
+    fb_text = fallback_text if fallback_text is not None else "\n".join(fb_lines)
+    for fb_line in fb_text.split("\n"):
+        p_fb = ET.SubElement(tx_fb, _a("p"))
+        ET.SubElement(p_fb, _a("pPr"), {"algn": para_align})
+        r_fb = ET.SubElement(p_fb, _a("r"))
+        r_fb.append(_make_a_rpr(EqStyle(size_pt=size_pt, color=norm_color, font=font)))
+        t_fb = ET.SubElement(r_fb, _a("t"))
+        t_fb.text = fb_line
+    fallback.append(sp_fb)
+    return ac
+
+
+def append_mixed_to_slide_xml(
+    slide_xml: bytes,
+    *paragraphs: Sequence[str | ProseRun | Sequence[MathNode | str]],
+    name: str = "MixedText",
+    x: int,
+    y: int,
+    cx: int,
+    cy: int,
+    shape_id: int | None = None,
+    para_align: str = "l",
+    size_pt: float = 20.0,
+    color: str = "000000",
+    font: str = "Arial",
+    math_font: str = "Cambria Math",
+    fallback_text: str | None = None,
+) -> tuple[bytes, int]:
+    """Parse ``slide_xml``, append a mixed Arial + inline OMML equation shape, and return ``(xml_bytes, shape_id)``."""
+    root = LET.fromstring(slide_xml)
+    used = existing_shape_ids(root)
+    if shape_id is not None:
+        if shape_id in used:
+            raise ValueError(f"shape_id {shape_id} already exists on slide")
+        sid = shape_id
+    else:
+        sid = max(used, default=1) + 1
+    mixed_shape = build_mixed_shape(
+        *paragraphs,
+        shape_id=sid,
+        name=name,
+        x=x,
+        y=y,
+        cx=cx,
+        cy=cy,
+        para_align=para_align,
+        size_pt=size_pt,
+        color=color,
+        font=font,
+        math_font=math_font,
+        fallback_text=fallback_text,
+    )
+    insert_shape(root, mixed_shape)
     return LET.tostring(root, encoding="utf-8", xml_declaration=True), sid
 
 
