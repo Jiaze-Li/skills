@@ -128,6 +128,20 @@ class TypedMathTests(unittest.TestCase):
             self.assertEqual(code, 1, txt)
             self.assertIn('math symbols typed as plain text', out)
 
+    def test_prose_inside_equation_is_flagged(self):
+        with tempfile.TemporaryDirectory() as d:
+            dst = Path(d) / 'deck.pptx'
+            def mutate(xml):
+                out, _ = eb.append_equation_to_slide_xml(
+                    xml, [eb.sub('σ', eb.op('OH')), eb.text_run(': conductivity')],
+                    x=500000, y=2000000, cx=3000000, cy=500000, size_pt=14.0, color='000000')
+                return out
+            eb.patch_slide_in_pptx(ROOT / 'template.pptx', dst, 4, mutate)
+            out = subprocess.run([sys.executable, str(ROOT / 'audit_deck.py'), str(dst), '4'],
+                                 capture_output=True, text=True)
+            self.assertEqual(out.returncode, 1, out.stdout)
+            self.assertIn('prose text inside equation', out.stdout)
+
 
 class WipeDirectionTests(unittest.TestCase):
     def wipe(self, subtype, filt):
