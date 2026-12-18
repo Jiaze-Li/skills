@@ -121,6 +121,14 @@ class BuildEntryTests(unittest.TestCase):
             self.assertIn('1 click(s), 1 effect(s)', out)
 
 
+class TypedMathTests(unittest.TestCase):
+    def test_typed_subscript_and_greek_math_in_plain_text_are_flagged(self):
+        for txt in ('T_int: transparency', 'σ_OH: conductivity', 'λ_SL: conversion'):
+            code, out = run_audit(box(50, txt))
+            self.assertEqual(code, 1, txt)
+            self.assertIn('math symbols typed as plain text', out)
+
+
 class WipeDirectionTests(unittest.TestCase):
     def wipe(self, subtype, filt):
         t = timing('presetID="22" grpId="0"', '<p:bldLst><p:bldP spid="50" grpId="0" animBg="1"/></p:bldLst>')
