@@ -123,7 +123,7 @@ class BuildEntryTests(unittest.TestCase):
 
 class TypedMathTests(unittest.TestCase):
     def test_typed_subscript_and_greek_math_in_plain_text_are_flagged(self):
-        for txt in ('T_int: transparency', 'σ_OH: conductivity', 'λ_SL: conversion'):
+        for txt in ('T_int: transparency', 'σ_OH: conductivity', 'λ_SL: conversion', 't2g–eg mixing at EF'):
             code, out = run_audit(box(50, txt))
             self.assertEqual(code, 1, txt)
             self.assertIn('math symbols typed as plain text', out)
