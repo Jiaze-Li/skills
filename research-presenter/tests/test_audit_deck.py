@@ -142,6 +142,20 @@ class TypedMathTests(unittest.TestCase):
             self.assertEqual(out.returncode, 1, out.stdout)
             self.assertIn('prose text inside equation', out.stdout)
 
+    def test_unprefixed_jc_val_is_flagged(self):
+        with tempfile.TemporaryDirectory() as d:
+            dst = Path(d) / 'deck.pptx'
+            def mutate(xml):
+                out, _ = eb.append_equation_to_slide_xml(
+                    xml, [eb.sub('H', eb.op('k'))],
+                    x=500000, y=2000000, cx=1000000, cy=500000, size_pt=20.0, color='000000')
+                return out.decode().replace('m:val="center"', 'val="center"').encode()
+            eb.patch_slide_in_pptx(ROOT / 'template.pptx', dst, 4, mutate)
+            out = subprocess.run([sys.executable, str(ROOT / 'audit_deck.py'), str(dst), '4'],
+                                 capture_output=True, text=True)
+            self.assertEqual(out.returncode, 1, out.stdout)
+            self.assertIn('m:jc missing m:val', out.stdout)
+
 
 class WipeDirectionTests(unittest.TestCase):
     def wipe(self, subtype, filt):
