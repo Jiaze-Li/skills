@@ -395,6 +395,11 @@ def audit(z, n, part):
             rp_, t_ = r_.find(A + 'rPr'), r_.find(A + 't')
             if t_ is not None and t_.text and ((set(t_.text) & MATH_CHARS) or TYPED_SUB_RE.search(t_.text)):
                 problems.append('math symbols typed as plain text in %r: %r (use a native equation, same as the other formulas)' % (name, t_.text[:30]))
+        for mr_ in el.iter(M_NS + 'r'):                        # prose text (m:nor) embedded inside a native equation instead of an Arial text run
+            if mr_.find(M_NS + 'rPr/' + M_NS + 'nor') is not None:
+                mt_ = ''.join(t.text or '' for t in mr_.iter(M_NS + 't')).strip()
+                if mt_:
+                    problems.append('prose text inside equation in %r: %r (put words in Arial outside the equation)' % (name, mt_[:30]))
         if is_title:
             title = ''.join(r[0] for r in rs)
             info.append('title %r' % title)
