@@ -3,7 +3,7 @@ name: research-presenter
 description: >-
   Design, build, edit and check Jack's own physics research talks (group meeting, seminar, conference) in his style.
   Use for a new talk or a slide ("第N页") of such a deck: story, figures, equations, animation, layout or review.
-  Not for generic PowerPoint tasks, standalone plots or decks that are not his research talks (use the pptx skill).
+  Use for PowerPoint (PPT/PPTX) research slides, including 组会 and 学术报告. Exclude standalone plots and unrelated decks.
   Read this entry first; load references as needed.
 ---
 

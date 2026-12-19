@@ -15,6 +15,10 @@ For each significant slide or idea:
 
 For a reused paper figure record author/year or DOI, figure/panel, relevant conditions and any crop or adaptation; cite it visibly. Confirm that it supports the intended claim, not merely that it looks similar. Keep original data and axis meaning intact, distinguish a schematic or computed illustration from measured data, and respect reuse restrictions. Do not redraw published data as if it were an independent result.
 
+## Editable charts
+
+For simple comparisons or trends with source data, prefer a native PowerPoint chart with an embedded workbook. Record the source in the workbook or slide notes. Check the saved values, series, signs and units against the source and verify **Edit Data** when available. Keep specialized scientific plots in their original plotting workflow and preserve the source data and scripts. Never infer exact values from a picture to make a chart editable.
+
 ## Physical representation
 
 When illustrating an equation, make the image explain the physical effect rather than simply label terms. Reuse symbols consistently. Choose the geometry and level of abstraction appropriate to the audience (e.g. device geometry, trajectories, momentum space, plots). For directional figures, derive a sign/component table from the relevant equations and conventions before drawing (E, Ω, k̇, drift/anomalous velocity, current as applicable); check the rendered arrows against it. Electron motion is opposite conventional current for the electron contribution.

@@ -9,7 +9,7 @@ Establish the audience's prior knowledge, talk purpose, core question and takeaw
 - Default to one main message per slide. Use an informative title or deliberate scientific question rather than a generic topic label; exceptions such as section dividers are natural.
 - Build a coherent scientific argument. For a derivation, show the essential A → B → C chain, key equations and relevant powers of the driving variable; leave full derivations to the handnotes or speech when appropriate.
 - Equation-first is a reasoning preference for mathematical mechanisms, not a requirement that every slide contain equations or a fixed layout. Evidence-led slides may start with the data.
-- Text should convey information the equation, figure or speech does not already convey. Keep essential definitions available where they are needed.
+- Read the title and body together. Cut repeated claims, generic praise and filler. Use the space to name the relevant observation, comparison or condition. Keep essential definitions and qualifications visible even when speaking about them.
 - Allocate time and depth to the hardest or most important ideas, not uniformly by slide.
 
 ## Scientific integrity (hard rule)
