@@ -2,11 +2,11 @@
 
 ## Research and scope
 
-Why is Jack giving this talk to this audience now? Use his brief, handnotes and confirmed reasoning to reconstruct what prompted it and what listeners should understand, reconsider or decide. Adapt the delivery to the occasion and start from what they know. Research the evidence as needed. Distinguish established results, inferences, hypotheses and open questions. Preserve approved physics.
+Why is Jack giving this talk now? Use his brief, handnotes and confirmed reasoning to establish the occasion and intended outcome. Set technical depth by listeners' expertise in the field. Choose the starting point by their familiarity with this project. Research as needed, distinguish established results from inferences, hypotheses and open questions, and preserve approved physics.
 
 ## Message and reasoning
 
-Let that purpose determine the order and weight of the evidence. The same group may need to follow the assumptions behind a derivation or judge how a manuscript has changed. For a revision talk, start from the submitted claims and use reviewers' doubts to motivate the new work. Show how far each response strengthens, narrows or changes the original claim.
+Let the purpose shape the order and weight of evidence. A derivation may turn on its assumptions. In a revision talk for colleagues new to the project, first tell the original story from motivation through experimental choices to findings. Use reviewers' doubts to motivate new work and show how each response strengthens, narrows or changes the submitted claims.
 
 Give each substantive slide one job in that story. Title it with the finding or question. Make the physical meaning and limits of the evidence clear. Keep essential support, definitions and conditions visible. Save secondary detail for discussion.
 
@@ -20,7 +20,7 @@ For a mathematical mechanism, reason from the equation. Show the essential A →
 
 ## Rehearsal I — before building
 
-For a new deck or substantial restructure, rehearse from the audience's starting point. Record their likely question and Jack's spoken transition in the shared outline. Let what they now know guide the next step. Compress familiar ground, supply missing reasoning and move digressions aside. Can listeners now address the question that brought them here? If the ending answers a different question, revisit the outline.
+For a new deck or substantial restructure, rehearse with the audience's field knowledge and only the project context they have so far. Record their likely question and Jack's spoken transition in the shared outline. Restore missing links, compress familiar ground and cut digressions. Revisit the outline if the ending leaves the purpose unmet.
 
 An optional critic for high-stakes talks needs only the occasion, purpose, audience background, outline and transitions. Withhold raw sources and future explanations. Treat feedback as diagnostic and address significant issues only.
 
