@@ -425,6 +425,30 @@ class EquationBuilderTests(unittest.TestCase):
                 for jc in choice.iter(f"{M}jc"):
                     self.assertIn(f"{M}val", jc.attrib)
 
+    def test_append_mixed_prose_only_returns_plain_sp(self):
+        with tempfile.TemporaryDirectory() as td:
+            src = Path(td) / "src.pptx"
+            dst = Path(td) / "dst.pptx"
+            _minimal_pptx(src)
+
+            def mutator(xml: bytes) -> bytes:
+                out, sid = eb.append_mixed_to_slide_xml(
+                    xml,
+                    [eb.prose("Heading", bold=True)],
+                    ["Plain text only"],
+                    x=800000, y=2000000, cx=4000000, cy=800000, size_pt=20.0,
+                )
+                self.assertEqual(sid, 3)
+                return out
+
+            eb.patch_slide_in_pptx(str(src), str(dst), 1, mutator)
+            with zipfile.ZipFile(dst, "r") as z:
+                root = ET.fromstring(z.read("ppt/slides/slide1.xml"))
+                self.assertIsNone(root.find(f".//{MC}AlternateContent"))
+            proc = subprocess.run([sys.executable, str(ROOT / "audit_deck.py"), str(dst), "1"],
+                                  capture_output=True, text=True, check=False)
+            self.assertEqual(proc.returncode, 0, msg=proc.stdout + proc.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

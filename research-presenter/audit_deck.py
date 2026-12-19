@@ -346,10 +346,28 @@ def series_notes(items):
 
 def audit(z, n, part):
     problems, info = [], []
+    raw = z.read(part)
     try:
-        root = ET.fromstring(z.read(part))
+        root = ET.fromstring(raw)
     except ET.ParseError as e:                     # invalid XML makes PowerPoint show the repair prompt
         return ['XML broken'], ['slide XML is not well-formed (%s): do NOT open it in PowerPoint' % e]
+    # Check mc:Choice/@Requires prefixes are declared in scope (undeclared prefix triggers PowerPoint repair)
+    ns_stack, ns_cur = [], {}
+    import io
+    for ev, val in ET.iterparse(io.BytesIO(raw), events=('start-ns', 'start', 'end')):
+        if ev == 'start-ns':
+            ns_cur[val[0]] = val[1]
+        elif ev == 'start':
+            scope = dict(ns_stack[-1]) if ns_stack else {}
+            scope.update(ns_cur)
+            ns_cur.clear()
+            ns_stack.append(scope)
+            if val.tag == MC + 'Choice':
+                for pref in (val.get('Requires') or '').split():
+                    if pref not in scope:
+                        problems.append('mc:Choice Requires=%r is undeclared in scope (PowerPoint will repair)' % pref)
+        elif ev == 'end':
+            ns_stack.pop()
     inh = Inherit(z, part)
     seen, by_id, items = {}, {}, []
     for el, sid, name, nested in shapes(root):

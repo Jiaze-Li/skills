@@ -1088,6 +1088,8 @@ def build_mixed_shape(
         ET.SubElement(p, _a("endParaRPr"), {"lang": "en-US", "sz": str(int(round(size_pt * 100)))})
         fb_lines.append("".join(fb_parts))
     choice.append(sp_choice)
+    if sp_choice.find(f".//{_a14('m')}") is None:
+        return sp_choice
 
     fallback = ET.SubElement(ac, _mc("Fallback"))
     sp_fb, tx_fb = _make_base_sp(shape_id=shape_id, name=name, x=x, y=y, cx=cx, cy=cy)
