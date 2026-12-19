@@ -10,7 +10,7 @@ shapes touching the slide edge, duplicate shape ids, the animation summary (clic
 whose target does not exist, text targets without their p:bldP entry, wipes whose
 filter contradicts their direction) and, as notes, rows
 or columns of three or more similar pictures/cards with unequal sizes or gaps.
-Deck-wide: the same symbol typeset the same way. Exit code 1 if any problem is found.
+Deck-wide: scientific notation and recognizable citation formatting (not source accuracy). Exit code 1 if any problem is found.
 Nothing is written. Standard values live in the constants below; change them
 when Jack changes the standard (and update format.md).
 """
@@ -489,9 +489,64 @@ def audit(z, n, part):
     return info, problems
 
 
+# Match the contents of a paper citation across PowerPoint run boundaries.
+PAPER = re.compile(
+    r"(?P<authors>(?:[A-Z]\. *)*[A-Z][\w’'-]+(?: et al\.| & (?:[A-Z]\. *)*[A-Z][\w’'-]+)?), "
+    r"(?P<journal>[A-Z][A-Za-z. &-]*?) (?P<volume>\d+), [A-Za-z]?\d+(?:[–-]\d+)?"
+    r"(?P<year>,? ?\(?[12]\d{3}\)?)")
+JOURNAL_NAMES = {'PRL': 'Phys. Rev. Lett.', 'PRR': 'Phys. Rev. Research',
+                 'Phys. Rev. Res.': 'Phys. Rev. Research', 'RMP': 'Rev. Mod. Phys.'}
+LOCATOR = re.compile(r'(?:(manuscript|si|response[- ]letter) )?(Fig\.|Table|Eq\.) ([RS]?)(\d+[a-z]?(?:, *[a-z]\b)*)', re.I)
+
+
+def citation_issues(par):
+    """Check only the reference span, leaving surrounding evidence and prose alone."""
+    text, spans = '', []
+    for run in par.findall(A + 'r'):
+        value = run.findtext(A + 't', '')
+        if value:
+            spans.append((len(text), len(text) + len(value), run.find(A + 'rPr')))
+            text += value
+    issues = set()
+    def check(start, end, style=None):
+        for left, right, rp in spans:
+            if left >= end or right <= start or not text[max(left,start):min(right,end)].strip():
+                continue
+            if rp is None or rp.get('sz') != '1200' or _latin(rp) != 'Arial':
+                issues.add('set citation text to explicit 12 pt Arial')
+            if style and (rp is None or rp.get(style) not in ('1', 'true')):
+                issues.add('italicize journal' if style == 'i' else 'bold volume')
+            if rp is not None:
+                rgb = rp.find(A + 'solidFill/' + A + 'srgbClr')
+                if rgb is not None and rgb.get('val') != '000000':
+                    issues.add('use black citation text')
+    for m in PAPER.finditer(text):
+        check(*m.span())
+        check(*m.span('journal'), 'i')
+        check(*m.span('volume'), 'b')
+        if re.search(r'\b[A-Z]\.', m['authors']):
+            issues.add('use surnames without initials')
+        if m['journal'] in JOURNAL_NAMES:
+            issues.add('use ' + JOURNAL_NAMES[m['journal']])
+        if not re.fullmatch(r' \(\d{4}\)', m['year']):
+            issues.add('put year in parentheses')
+    for m in LOCATOR.finditer(text):
+        source, kind, prefix, number = m.groups()
+        if not source and not prefix:
+            continue  # bare figure numbers can refer to external papers or ordinary prose
+        expected = {'R': 'Response Letter', 'S': 'SI'}.get(prefix, 'Manuscript')
+        if source != expected or ', ' in number:
+            issues.add('use %s %s %s%s' % (expected, kind, prefix, number.replace(' ', '')))
+        check(*m.span())
+    if re.search(r'\bdoi\.org/10\.', text, re.I):
+        issues.add('link the DOI instead of printing its URL')
+    return sorted(issues)
+
+
 def consistency(z, parts):
     """Same symbol, same typesetting on every slide: scripts (sup/sub) and bold/italic variants."""
     scripts, styles, spelled, marks = {}, {}, [], {}
+    citations = []
     for n, part in enumerate(parts, 1):
         try:
             root = ET.fromstring(z.read(part))
@@ -501,6 +556,8 @@ def consistency(z, parts):
         for par in root.iter(A + 'p'):                       # text-box labels like f + (2)
             if id(par) in hidden:
                 continue
+            for issue in citation_issues(par):
+                citations.append('slide %d citation: %s' % (n, issue))
             rs = [(r.find(A + 't').text or '', r.find(A + 'rPr')) for r in par.findall(A + 'r') if r.find(A + 't') is not None]
             for (t1, _), (t2, rp2) in zip(rs, rs[1:]):
                 if len(t1.strip()) == 1 and t1.strip().isalpha() and re.fullmatch(r'[\(\)0-9nkabxyz,;\s]{1,6}', t2) and t2.strip():
@@ -551,7 +608,7 @@ def consistency(z, parts):
                          % (t, sorted(v['bi']), sorted(set().union(*[x for k, x in v.items() if k != 'bi']))))
     for n, w in spelled:
         problems.append('slide %d spells the symbol out as "%s": use the Greek letter / native symbol' % (n, w))
-    return problems, notes
+    return problems + citations, notes
 
 
 def main():
@@ -571,7 +628,7 @@ def main():
             print('   !! ' + p)
         bad += len(problems)
     cp, cn = consistency(z, parts)
-    print('\ndeck-wide consistency of scientific notation:')
+    print('\ndeck-wide consistency of scientific notation and citations:')
     for p_ in cp:
         print('   !! ' + p_)
     for n_ in cn:

@@ -46,6 +46,33 @@ def run_audit(shapes='', timing='', slide=4):
     return out.returncode, out.stdout
 
 
+class CitationTests(unittest.TestCase):
+    def test_paper_across_runs_with_body_text(self):
+        def run(text, attrs):
+            return ('<a:r><a:rPr sz="1200" %s><a:latin typeface="Arial"/></a:rPr>'
+                    '<a:t>%s</a:t></a:r>' % (attrs, text))
+        paper = (run('Sala &amp; Gambardella, ', '') + run('Phys. Rev. ', 'i="1"')
+                 + run('Research', 'i="1"') + run(' 4', 'b="1"') + run(', 033037 (2022).', ''))
+        shape = box(50, 'Measured value').replace('</a:p>', paper + '</a:p>')
+        code, out = run_audit(shape)
+        self.assertEqual(code, 0, out)
+        code, out = run_audit(shape.replace('i="1"', 'i="0"').replace('b="1"', 'b="0"'))
+        self.assertIn('italicize journal', out)
+        self.assertIn('bold volume', out)
+
+    def test_inconsistent_sources(self):
+        code, out = run_audit(box(50, 'G. Sala &amp; P. Gambardella, PRR 4, 033037, 2022.')
+                              + box(51, 'response-letter Fig. R7b, e. doi.org/10.1103/test'))
+        self.assertEqual(code, 1, out)
+        for error in ('without initials', 'Phys. Rev. Research', 'year in parentheses',
+                      '12 pt Arial', 'Response Letter Fig. R7b,e', 'link the DOI'):
+            self.assertIn(error, out)
+
+    def test_common_physics_text_is_not_a_citation(self):
+        code, out = run_audit(box(50, 'At 10 K, see Fig. 3 and Eq. 1 for the fit.'))
+        self.assertEqual(code, 0, out)
+
+
 class TemplateTests(unittest.TestCase):
     def test_template_is_clean_with_inherited_sizes_and_theme_fonts(self):
         out = subprocess.run([sys.executable, str(ROOT / 'audit_deck.py'), str(ROOT / 'template.pptx')],
