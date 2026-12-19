@@ -2,16 +2,15 @@
 
 ## Objective and freedom
 
-Given the scientific story, find the representation that makes the audience understand the relevant idea accurately, quickly and naturally. Prefer informative visual expression over redundant text, especially when it reveals a physical process, relationship or evidence. This is a direction, not a prescribed medium: a short sentence, equation, static figure, real dataset, animation or combination can be best. Do not add decoration or animation to satisfy a quota.
+Follow Jack's explanation through the audience's eyes. Decide what they need to see together, where their attention should move and what must stay visible as the reasoning develops. Design the layout and any reveals together.
 
 ## Explore, design, decide
 
-For each significant slide or idea:
+Try arrangements that make the underlying relationships clear. In the Kubo formula, highlighting Ω_n^orb(k) in place and pointing to a short explanation keeps the term in context. When the argument turns to comparing materials, aligning their results side by side lets the audience see the difference directly.
 
-1. Understand what the audience needs to learn and what makes it difficult.
-2. Actively explore promising ways to communicate it. Consider existing deck assets, scientific publications and their figures, theoretical calculations, experimental evidence, and original drawing, computation or other approaches. Search external scientific resources when they could materially improve the slide; do not restrict the search to proving the content already chosen. Look at candidate figures and their original captions/context when available.
-3. Compare the useful alternatives in terms of accuracy, clarity, evidence, readability, effort and fit to the talk. Choose the most effective feasible approach. Revisit the scientific outline if a discovery exposes a missing bridge or more relevant evidence, within approved scope.
-4. Record the chosen expression and essential reason, source or computation where relevant, and intended speaking/click sequence in the common outline. A routine slide needs little detail; difficult mechanisms deserve more exploration. Note material search/access limits instead of claiming research was done. No fixed number of alternatives, papers, animations or words.
+Explore existing assets, published figures, calculations, data and original drawings or animations where they could improve understanding. Search external scientific sources when useful, including evidence that could change the argument. Inspect figures with their captions and context when available. Compare promising approaches for accuracy, clarity, evidence, readability, effort and fit. Revisit the outline within scope if a better explanation exposes a gap.
+
+In the shared outline, briefly capture the choice and why it works, relevant sources or computations, and speaking or click sequence. Spend effort where the physics is hardest to convey. Note material search or access limits. A single phrase or equation may suffice.
 
 For a reused paper figure record author/year or DOI, figure/panel, relevant conditions and any crop or adaptation; cite it visibly. Confirm that it supports the intended claim, not merely that it looks similar. Keep original data and axis meaning intact, distinguish a schematic or computed illustration from measured data, and respect reuse restrictions. Do not redraw published data as if it were an independent result.
 

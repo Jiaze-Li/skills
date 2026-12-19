@@ -2,15 +2,13 @@
 
 ## Research and scope
 
-Establish the audience's prior knowledge, talk purpose, core question and takeaway. Use Jack's handnotes and confirmed reasoning as the primary intent; research the relevant scientific literature and evidence as needed. Separate what is established, inferred, hypothetical or unverified. A representation discovery may motivate a content change, but do not silently override approved physics.
+Use Jack's handnotes and confirmed reasoning to identify what this audience should understand, reconsider or decide by the end. Start where their knowledge leaves off. Let the occasion and the questions still open for them determine which parts of the physics deserve time. Research the evidence as needed, distinguishing established results, inferences, hypotheses and unresolved points. Respect approved physics when new evidence emerges.
 
 ## Message and reasoning
 
-- Default to one main message per slide. Use an informative title or deliberate scientific question rather than a generic topic label; exceptions such as section dividers are natural.
-- Build a coherent scientific argument. For a derivation, show the essential A → B → C chain, key equations and relevant powers of the driving variable; leave full derivations to the handnotes or speech when appropriate.
-- Equation-first is a reasoning preference for mathematical mechanisms, not a requirement that every slide contain equations or a fixed layout. Evidence-led slides may start with the data.
-- Read the title and body together. Cut repeated claims, generic praise and filler. Use the space to name the relevant observation, comparison or condition. Keep essential definitions and qualifications visible even when speaking about them.
-- Allocate time and depth to the hardest or most important ideas, not uniformly by slide.
+Build the outline around the questions that advance the argument. Give each substantive slide one main job. Draft its title as a finding or an open question, then choose the evidence needed to support it. Make explicit what the observation or equation means physically, or what it leaves undecided. When space is tight, keep the insight and its essential support. Cut repetition and move secondary detail to the discussion. Keep definitions and conditions that change the claim's meaning or scope visible with it.
+
+For a mathematical mechanism, reason from the equation and show the essential A → B → C chain, including relevant powers of the driving variable. Jack can fill in intermediate algebra aloud or on the board. When an observation motivates the question, let the data open the argument.
 
 ## Scientific integrity (hard rule)
 
@@ -20,7 +18,7 @@ Establish the audience's prior knowledge, talk purpose, core question and takeaw
 
 ## Rehearsal I — before building
 
-For a new deck or substantial restructure, simulate the talk as the presenter. In the single slide-by-slide outline, record a real spoken transition and the natural audience question between adjacent slides. Check whether prior slides provide the knowledge needed for later claims; repair missing steps, redundant slides and awkward jumps. A transition that is merely "also / next" is a signal to investigate, not a ban on legitimate parallel comparisons or section changes.
+For a new deck or substantial restructure, rehearse Jack's explanation in order. At each transition, carry forward what the audience already knew and what the evidence so far has established. Record their likely question and Jack's spoken transition in the same outline. If the question is already answered, compress the recap. If the answer depends on a missing step, move the evidence or supply the reasoning before relying on it.
 
 A fresh audience critic can help with a difficult or high-stakes talk: supply only the outline, transitions and intended audience background, not raw sources or hidden future explanations. Treat its feedback as a diagnostic, not evidence of scientific correctness or a mandatory approval. Iterate only to resolve significant issues.
 
