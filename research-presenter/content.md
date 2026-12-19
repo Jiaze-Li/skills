@@ -2,13 +2,15 @@
 
 ## Research and scope
 
-Use Jack's handnotes and confirmed reasoning to identify what this audience should understand, reconsider or decide by the end. Start where their knowledge leaves off. Let the occasion and the questions still open for them determine which parts of the physics deserve time. Research the evidence as needed, distinguishing established results, inferences, hypotheses and unresolved points. Respect approved physics when new evidence emerges.
+Why is Jack giving this talk to this audience now? Use his brief, handnotes and confirmed reasoning to reconstruct what prompted it and what listeners should understand, reconsider or decide. Adapt the delivery to the occasion and start from what they know. Research the evidence as needed. Distinguish established results, inferences, hypotheses and open questions. Preserve approved physics.
 
 ## Message and reasoning
 
-Build the outline around the questions that advance the argument. Give each substantive slide one main job. Draft its title as a finding or an open question, then choose the evidence needed to support it. Make explicit what the observation or equation means physically, or what it leaves undecided. When space is tight, keep the insight and its essential support. Cut repetition and move secondary detail to the discussion. Keep definitions and conditions that change the claim's meaning or scope visible with it.
+Let that purpose determine the order and weight of the evidence. The same group may need to follow the assumptions behind a derivation or judge how a manuscript has changed. For a revision talk, start from the submitted claims and use reviewers' doubts to motivate the new work. Show how far each response strengthens, narrows or changes the original claim.
 
-For a mathematical mechanism, reason from the equation and show the essential A → B → C chain, including relevant powers of the driving variable. Jack can fill in intermediate algebra aloud or on the board. When an observation motivates the question, let the data open the argument.
+Give each substantive slide one job in that story. Title it with the finding or question. Make the physical meaning and limits of the evidence clear. Keep essential support, definitions and conditions visible. Save secondary detail for discussion.
+
+For a mathematical mechanism, reason from the equation. Show the essential A → B → C chain and relevant powers of the driving variable. Jack can supply intermediate algebra aloud or on the board. Let data lead when an observation motivates the question.
 
 ## Scientific integrity (hard rule)
 
@@ -18,11 +20,11 @@ For a mathematical mechanism, reason from the equation and show the essential A 
 
 ## Rehearsal I — before building
 
-For a new deck or substantial restructure, rehearse Jack's explanation in order. At each transition, carry forward what the audience already knew and what the evidence so far has established. Record their likely question and Jack's spoken transition in the same outline. If the question is already answered, compress the recap. If the answer depends on a missing step, move the evidence or supply the reasoning before relying on it.
+For a new deck or substantial restructure, rehearse from the audience's starting point. Record their likely question and Jack's spoken transition in the shared outline. Let what they now know guide the next step. Compress familiar ground, supply missing reasoning and move digressions aside. Can listeners now address the question that brought them here? If the ending answers a different question, revisit the outline.
 
-A fresh audience critic can help with a difficult or high-stakes talk: supply only the outline, transitions and intended audience background, not raw sources or hidden future explanations. Treat its feedback as a diagnostic, not evidence of scientific correctness or a mandatory approval. Iterate only to resolve significant issues.
+An optional critic for high-stakes talks needs only the occasion, purpose, audience background, outline and transitions. Withhold raw sources and future explanations. Treat feedback as diagnostic and address significant issues only.
 
-The outline is a living design artifact shared with representation.md and build-workflow.md. It can be brief: slide message, key scientific reasoning/evidence, transition; later add expression choices, sources, click intent and material gaps. Do not generate separate paperwork for each stage.
+Keep one evolving outline across content, representation and build. Capture the purpose once, then each slide's message, evidence and transition. Add design choices, sources, click intent and material gaps as they emerge.
 
 ## Talk notes (Obsidian)
 

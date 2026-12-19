@@ -24,7 +24,7 @@ The agent owns research, representation, implementation and ordinary design deci
 
 Achieve the purpose of each relevant step; scale effort to the task, with no approval gates, mandatory agent loops or quotas. If a capability is missing, use the best available evidence and disclose the limitation. For a new deck or major restructure, use all steps, revisiting earlier decisions if discoveries warrant it; for a local edit, only the affected ones (simple formatting needs no research or whole-talk rehearsal).
 
-1. **Research and content:** audience, goal, handnotes, evidence; scientific story and slide messages (content.md).
+1. **Research and content:** build the story around why Jack is giving this talk to this audience now (content.md).
 2. **Rehearsal I:** simulate transitions and audience questions before building (content.md).
 3. **Representation:** explore how to convey each significant idea and record the design intent (representation.md).
 4. **Build:** from the template/current deck, slide by slide; deliver the whole requested restructure together, with no approval of intermediate drafts.
