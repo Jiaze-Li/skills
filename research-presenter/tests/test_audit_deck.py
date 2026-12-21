@@ -440,6 +440,34 @@ class DiagramHardGateTests(unittest.TestCase):
             self.assertEqual(out2.returncode, 0, out2.stdout)
             self.assertNotIn('cramped boxes', out2.stdout)
 
+    def test_nary_undovr_is_taller_than_subsup(self):
+        with tempfile.TemporaryDirectory() as d:
+            def make_nary(dst, lim_loc):
+                def mutate(xml):
+                    xml, _ = eb.append_equation_to_slide_xml(
+                        xml, [eb.summation('x', lower='i', lim_loc=lim_loc)],
+                        x=1000000, y=3000000, cx=3000000, cy=400000, size_pt=20.0, role='body')
+                    # Gap: 3750000 - 3000000 = 750000 EMU -> subSup (2.2*20*12700=558800) leaves 191200 OK;
+                    # undOvr (3.0*20*12700=762000) leaves negative -> flagged!
+                    xml, _ = eb.append_mixed_to_slide_xml(
+                        xml, [eb.prose('Below', size_pt=20.0)],
+                        x=1000000, y=3750000, cx=3000000, cy=360000, size_pt=20.0, role='body')
+                    return xml
+                eb.patch_slide_in_pptx(ROOT / 'template.pptx', dst, 4, mutate)
+
+            d_und = Path(d) / 'undovr.pptx'
+            make_nary(d_und, 'undOvr')
+            out_und = subprocess.run([sys.executable, str(ROOT / 'audit_deck.py'), str(d_und), '4'],
+                                     capture_output=True, text=True)
+            self.assertEqual(out_und.returncode, 1, out_und.stdout)
+            self.assertIn('cramped boxes', out_und.stdout)
+
+            d_sub = Path(d) / 'subsup.pptx'
+            make_nary(d_sub, 'subSup')
+            out_sub = subprocess.run([sys.executable, str(ROOT / 'audit_deck.py'), str(d_sub), '4'],
+                                     capture_output=True, text=True)
+            self.assertEqual(out_sub.returncode, 0, out_sub.stdout)
+
 
 if __name__ == '__main__':
     unittest.main()
