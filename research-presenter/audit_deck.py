@@ -667,6 +667,35 @@ def _est_omath_chars(el):
     return sum(_est_omath_chars(ch) for ch in el)
 
 
+def _est_omath_height_mult(el):
+    """Recursively estimate OMML vertical height as a multiple of font size."""
+    tag = el.tag
+    if tag == M_NS + 't':
+        return 1.3
+    if tag == M_NS + 'f':
+        num = el.find(M_NS + 'num')
+        den = el.find(M_NS + 'den')
+        hn = _est_omath_height_mult(num) if num is not None else 1.0
+        hd = _est_omath_height_mult(den) if den is not None else 1.0
+        return 0.85 * hn + 0.85 * hd + 0.25
+    if tag == M_NS + 'nary':
+        nary_pr = el.find(M_NS + 'naryPr')
+        lim_el = nary_pr.find(M_NS + 'limLoc') if nary_pr is not None else None
+        lim_loc = (lim_el.get(M_NS + 'val') or lim_el.get('val')) if lim_el is not None else 'undOvr'
+        e = el.find(M_NS + 'e')
+        he = _est_omath_height_mult(e) if e is not None else 1.3
+        if lim_loc == 'subSup':
+            return max(2.2, he)
+        return max(3.0, he + 0.4)
+    if tag in (M_NS + 'sSub', M_NS + 'sSup', M_NS + 'sSubSup'):
+        e = el.find(M_NS + 'e')
+        return (_est_omath_height_mult(e) if e is not None else 1.3) + 0.25
+    if tag == M_NS + 'd':
+        inner = max((_est_omath_height_mult(ch) for ch in el if ch.tag != M_NS + 'dPr'), default=1.3)
+        return inner + 0.15 if inner > 1.6 else inner
+    return max((_est_omath_height_mult(ch) for ch in el), default=1.3)
+
+
 def eq_overlap_checks(root, inh):
     """Flag overlapping sibling Equation/MixedText boxes and equations overflowing the right margin."""
     problems, boxes = [], []
@@ -684,10 +713,10 @@ def eq_overlap_checks(root, inh):
         if is_eq:
             rpr = el.find('.//' + A + 'rPr')
             sz_pt = int(rpr.get('sz', '2000')) / 100.0 if (rpr is not None and rpr.get('sz')) else 20.0
-            # Stacked fractions / integrals / summations grow taller than flat text boxes
-            has_tall = (el.find('.//' + M_NS + 'f') is not None or el.find('.//' + M_NS + 'nary') is not None)
-            if has_tall:
-                eff_h = max(h, int(round(sz_pt * tokens.TALL_EQ_MULT * 12700.0)))
+            # Recursively estimate rendered OMML height (fractions, nary limits, nested scripts)
+            mult = max((_est_omath_height_mult(om) for om in el.iter(M_NS + 'oMath')), default=1.3)
+            if mult > 1.5:
+                eff_h = max(h, int(round(sz_pt * mult * 12700.0)))
             # Conservative horizontal estimate for wrap="none" equation text (em ~ 0.56 * sz)
             body_pr = el.find('./' + P + 'txBody/' + A + 'bodyPr')
             if body_pr is not None and body_pr.get('wrap') == 'none':
@@ -710,7 +739,7 @@ def eq_overlap_checks(root, inh):
                                 % (n1, n2, ox / 360000.0, oy / 360000.0))
             elif ox > 60000:
                 gap_y = max(y1, y2) - min(y1 + h1, y2 + h2)
-                if 0 <= gap_y < tokens.MIN_GAP_EMU:
+                if gap_y < tokens.MIN_GAP_EMU:
                     problems.append('cramped boxes %r and %r (vertical gap %.2f cm < %.2f cm min)'
                                     % (n1, n2, gap_y / 360000.0, tokens.MIN_GAP_EMU / 360000.0))
     return problems

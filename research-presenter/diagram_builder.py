@@ -137,9 +137,14 @@ def stack_vertical(y_top, y_bottom, item_heights, gap=None):
     return slots
 
 
-def estimate_eq_height_emu(size_pt, has_fraction_or_nary=False):
+def estimate_eq_height_emu(size_pt, has_fraction_or_nary=False, und_ovr=False):
     """Conservative vertical EMU height for one equation line."""
-    mult = tokens.TALL_EQ_MULT if has_fraction_or_nary else 1.35
+    if und_ovr:
+        mult = 3.0
+    elif has_fraction_or_nary:
+        mult = tokens.TALL_EQ_MULT
+    else:
+        mult = 1.35
     return int(round(float(size_pt) * mult * EMU_PER_PT))
 
 
