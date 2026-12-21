@@ -9,7 +9,7 @@ Use `deck_install.py` for every write to an existing deck; `DIR` is a new direct
 
 1. `python3 ~/.claude/skills/research-presenter/deck_install.py begin DECK.pptx --work DIR` saves and closes this deck if it is open (never another one) and backs up the saved state.
 2. If `begin` lists parts changed since the last install, inspect those and preserve the user's changes; the saved deck is authoritative. Build the edited file in `DIR` from this backup.
-3. Validate and audit the edited file (section 2), then `... deck_install.py install DECK.pptx NEW.pptx --work DIR --slide N`. It refuses if the deck was reopened or changed since `begin`: Jack may be editing, so tell him and start again from `begin`. N is the changed slide (the first one if several, unless he asked for another).
+3. Validate and audit the edited file (section 2), then `... deck_install.py install DECK.pptx NEW.pptx --work DIR --slide N`. `install` automatically runs `audit_deck.py` on changed slides and refuses if any `problem` is found (`--force` overrides justified exceptions). It also refuses if the deck was reopened or changed since `begin`: Jack may be editing, so tell him and start again from `begin`. N is the changed slide (the first one if several, unless he asked for another).
 
 If a OneDrive deck is refused because its account is not registered, show Jack the reported URL and the local folder, and add the pair to the account file named in the message only after he confirms it; never guess it.
 
@@ -28,6 +28,7 @@ Exit code 2 means the file is installed but reopening or navigation is unconfirm
       return ab.set_timing(xml, ab.Sequence().click(ab.wipe(sid, "down")))  # replace=True rebuilds an existing sequence
   eb.patch_slide_in_pptx(src, dst, slide_number, mutate)  # 1-based slide number
   ```
+- Shapes/arrows/labels: `diagram_builder.py` (API: `python3 diagram_builder.py`) enforces `tokens.py` bounds (line width, role sizes, `stack_vertical()`); use it for native drawings instead of hand-written XML.
 - Animation: `animation_builder.py` (API: `python3 animation_builder.py`) writes the whole `p:timing` from logical clicks; check the result with its `summarize()` and the audit. choreography.md lists what it does not cover.
 - **EMF:** PowerPoint for Mac (16.115.2) draws Windows-made vector EMF (Origin) only partly, while Quick Look and PowerPoint Online show it fully. Do not paste such EMF: render it with `qlmanage -t -s 4000`, crop the white margin, insert the PNG, keep the original untouched. Check every paper figure for this.
 - Replace text by exact match and assert the match count first.
@@ -40,8 +41,8 @@ Exit code 2 means the file is installed but reopening or navigation is unconfirm
 After an animation target is deleted in PowerPoint (e.g. he replaces the = sign), its click disappears and the effects merge into the previous click: re-read the click structure and rebuild.
 
 ## 2. Audit and visual inspection
-- `python3 ~/.claude/skills/research-presenter/audit_deck.py DECK.pptx N` Review its output and fix real integrity defects or material visual issues on the affected slide; document justified exceptions and false positives. A clean audit is not proof of a valid or effective presentation. Its docstring lists the checks (effective sizes including inherited and autofit, grey text, fonts, edges, ids, clicks and build entries, deck-wide notation; unequal series of pictures/cards as notes). It does not demand animation on every shape or flag a box wider than its panel.
-- Blind spots: text inside pictures; equation text outside the margin is judged by its box; series are judged by image extents, not visible edges.
+- `python3 ~/.claude/skills/research-presenter/audit_deck.py DECK.pptx N` (also run automatically by `deck_install.py install` on changed slides). Review its output and fix real defects; document justified exceptions and false positives. Its docstring lists the checks. A clean audit is not proof of a valid or effective presentation.
+- Blind spots: curve/axis line widths inside raster images, semantic alignment of callouts/arrows to features, and series judged by image extents rather than visible edges.
 - For a new deck or restructure, inspect the whole deck; for a local edit use the affected slides and the script's deck-wide notation check. Report relevant unrelated problems rather than silently changing hand-edited slides. Slide numbers follow presentation order. The script assumes template coordinates; on a nonstandard template interpret its results cautiously.
 - **Look without taking the desktop:** save a one-slide copy in the scratchpad and run `qlmanage -t -s 1400 -o <dir> copy.pptx` (macOS Quick Look, no window). Use it as a preliminary layout preview only: it can flatten native equations, misplace symbols, omit or differently render shapes, and show EMF that PowerPoint for Mac may drop. When renders disagree, the target PowerPoint version's actual rendering is authoritative; do not change the deck solely to fix a Quick Look artifact. Use actual PowerPoint editing-view screenshots when available without disruptive inspection, including the normal review handoff; otherwise flag suspicious rendering as unverified. Do not repeatedly take over the user's desktop to inspect slides.
 - Inspect new/changed equations and relevant consistency with earlier slides; walk the applicable format.md checklist.

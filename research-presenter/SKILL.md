@@ -45,6 +45,8 @@ Before creating or changing any actual slide, including a small figure or layout
 | `build-workflow.md` | Safe editing, implementation, audit, Rehearsal II and delivery |
 | `choreography.md` | Default animation style and technical implementation reference |
 | `template.pptx` | Starting a new deck |
+| `tokens.py` | Single source of truth for sizes, arrow widths, spacing and palette |
+| `diagram_builder.py` | Native shapes, vector arrows, role-checked labels and `stack_vertical()`; API: `python3 diagram_builder.py` |
 | `audit_deck.py` | Read-only objective checks, with known limitations |
 | `deck_install.py` | Safe close, backup, install, reopen and cleanup for deck writes |
 | `equation_builder.py` | Native editable equations (OMML); API: `python3 equation_builder.py` |
