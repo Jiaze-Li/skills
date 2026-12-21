@@ -16,15 +16,26 @@ when Jack changes the standard (and update format.md).
 """
 import posixpath
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 import zipfile
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
-TAG_SZ, TITLE_SZ, MIN_BODY_SZ = 1600, 2800, 2000        # hundredths of a point
-MIN_NOTE_SZ = 1200                                        # remarks (citations, notes) may be small, not below 12 pt
-SLIDE_W, EDGE = 12192000, 100000                          # shapes may not touch the slide edge (EMU)
-FOOTER_Y = 6419088                                        # footer zone starts here
-TITLE_MAX_CHARS = 62                                      # one line at 28 pt bold
+_SKILL_DIR = str(Path(__file__).resolve().parent)
+if _SKILL_DIR not in sys.path:
+    sys.path.insert(0, _SKILL_DIR)
+import tokens  # noqa: E402
+
+TAG_SZ, TITLE_SZ, MIN_BODY_SZ = tokens.TAG_SZ, tokens.TITLE_SZ, tokens.MIN_BODY_SZ
+MIN_NOTE_SZ, MAX_REMARK_SZ = tokens.MIN_NOTE_SZ, tokens.MAX_REMARK_SZ
+MIN_IMG_HARD_PT, MIN_IMG_NOTE_PT = tokens.MIN_IMG_HARD_PT, tokens.MIN_IMG_NOTE_PT
+MIN_ARROW_W_EMU = tokens.MIN_ARROW_W_EMU
+SLIDE_W, EDGE = tokens.SLIDE_W, tokens.EDGE
+FOOTER_Y = tokens.FOOTER_Y
+TITLE_MAX_CHARS = tokens.TITLE_MAX_CHARS
 FONTS_OK = {'Arial', 'Cambria Math'}
 SERIES_SIZE_TOL, SERIES_GAP_TOL = 0.03, 60000
 WIPE_FILTER = {'1': 'wipe(up)', '2': 'wipe(right)', '4': 'wipe(down)', '8': 'wipe(left)'}   # as PowerPoint saves Wipe From Top/Right/Bottom/Left              # series items: relative size spread, gap spread (EMU)
@@ -399,6 +410,9 @@ def audit(z, n, part):
                 problems.append('title is %s pt%s, standard %d pt: %r' % (szv / 100, how, TITLE_SZ / 100, t[:30]))
             elif not is_tag and not is_title and szv < MIN_NOTE_SZ:
                 problems.append('text %.1f pt%s (<%d) in %r: %r (too small even for a remark)' % (szv / 100, how, MIN_NOTE_SZ / 100, name, t[:30]))
+            elif not is_tag and not is_title and MAX_REMARK_SZ < szv < MIN_BODY_SZ and not how:
+                problems.append('text %.1f pt in %r: %r (dead zone 15-19 pt: use >=20 pt for body or 12-14 pt for remark)'
+                                % (szv / 100, name, t[:30]))
             elif not is_tag and not is_title and szv < MIN_BODY_SZ:
                 small.setdefault((szv, how), []).append(t)
             font = inh.font(_latin(rpr))
@@ -444,6 +458,11 @@ def audit(z, n, part):
         if 'val' in jc_.attrib or (M_NS + 'val') not in jc_.attrib:
             problems.append('m:jc missing m:val namespace prefix (PowerPoint may repair)')
     info += series_notes(items)
+    problems += arrow_line_checks(root)
+    problems += eq_overlap_checks(root, inh)
+    img_problems, img_notes = image_text_checks(z, part, root, inh)
+    problems += img_problems
+    info += img_notes
     # animation
     tm = root.find(P + 'timing')
     clicks = 0
@@ -609,6 +628,190 @@ def consistency(z, parts):
     for n, w in spelled:
         problems.append('slide %d spells the symbol out as "%s": use the Greek letter / native symbol' % (n, w))
     return problems + citations, notes
+
+
+def arrow_line_checks(root):
+    """Flag native vector arrows thinner than MIN_ARROW_W_EMU (1.5 pt)."""
+    problems = []
+    for tag in (P + 'cxnSp', P + 'sp'):
+        for el in root.iter(tag):
+            ln = el.find('./' + P + 'spPr/' + A + 'ln')
+            if ln is None:
+                continue
+            head = ln.find(A + 'headEnd')
+            tail = ln.find(A + 'tailEnd')
+            has_arrow = any(e is not None and e.get('type', 'none') != 'none' for e in (head, tail))
+            if not has_arrow:
+                continue
+            w = int(ln.get('w', '0') or '0')
+            if w < MIN_ARROW_W_EMU:
+                cnv = el.find('.//' + P + 'cNvPr')
+                name = cnv.get('name', '?') if cnv is not None else '?'
+                problems.append('arrow %r line width %.2f pt (< 1.5 pt; use diagram_builder.append_arrow)'
+                                % (name, w / 12700.0))
+    return problems
+
+
+def _est_omath_chars(el):
+    """Estimate horizontal character width of an OMML node, counting stacked fractions by max(num, den)."""
+    tag = el.tag
+    if tag == M_NS + 't':
+        return len(el.text or '')
+    if tag == M_NS + 'f':
+        num = el.find(M_NS + 'num')
+        den = el.find(M_NS + 'den')
+        return max(_est_omath_chars(num) if num is not None else 0,
+                   _est_omath_chars(den) if den is not None else 0)
+    if tag in (M_NS + 'sub', M_NS + 'sup'):
+        return 0.65 * sum(_est_omath_chars(ch) for ch in el)
+    return sum(_est_omath_chars(ch) for ch in el)
+
+
+def eq_overlap_checks(root, inh):
+    """Flag overlapping sibling Equation/MixedText boxes and equations overflowing the right margin."""
+    problems, boxes = [], []
+    for el, sid, name, nested in shapes(root):
+        if nested or el.tag != P + 'sp':
+            continue
+        is_eq = el.find('.//' + M_NS + 'oMath') is not None
+        if not (is_eq or name.startswith('MixedText')):
+            continue
+        b = inh.xfrm(el)
+        if b is None:
+            continue
+        x, y, w, h = b
+        eff_h = h
+        if is_eq:
+            rpr = el.find('.//' + A + 'rPr')
+            sz_pt = int(rpr.get('sz', '2000')) / 100.0 if (rpr is not None and rpr.get('sz')) else 20.0
+            # Stacked fractions / integrals / summations grow taller than flat text boxes
+            has_tall = (el.find('.//' + M_NS + 'f') is not None or el.find('.//' + M_NS + 'nary') is not None)
+            if has_tall:
+                eff_h = max(h, int(round(sz_pt * tokens.TALL_EQ_MULT * 12700.0)))
+            # Conservative horizontal estimate for wrap="none" equation text (em ~ 0.56 * sz)
+            body_pr = el.find('./' + P + 'txBody/' + A + 'bodyPr')
+            if body_pr is not None and body_pr.get('wrap') == 'none':
+                omath = el.find('.//' + M_NS + 'oMath')
+                est_chars = _est_omath_chars(omath) if omath is not None else 0
+                txt = ''.join(t.text or '' for t in el.iter(M_NS + 't'))
+                est_w = est_chars * sz_pt * 0.56 * 12700.0
+                if x + est_w > SLIDE_W - EDGE:
+                    problems.append('equation %r may overflow the right edge (est. %.1f cm wide): %r'
+                                    % (name, est_w / 360000.0, txt[:32]))
+        boxes.append((name, x, y, w, eff_h))
+    for i in range(len(boxes)):
+        n1, x1, y1, w1, h1 = boxes[i]
+        for j in range(i + 1, len(boxes)):
+            n2, x2, y2, w2, h2 = boxes[j]
+            ox = min(x1 + w1, x2 + w2) - max(x1, x2)
+            oy = min(y1 + h1, y2 + h2) - max(y1, y2)
+            if ox > 60000 and oy > 60000:
+                problems.append('overlapping boxes %r and %r (overlap %.2f x %.2f cm)'
+                                % (n1, n2, ox / 360000.0, oy / 360000.0))
+            elif ox > 60000:
+                gap_y = max(y1, y2) - min(y1 + h1, y2 + h2)
+                if 0 <= gap_y < tokens.MIN_GAP_EMU:
+                    problems.append('cramped boxes %r and %r (vertical gap %.2f cm < %.2f cm min)'
+                                    % (n1, n2, gap_y / 360000.0, tokens.MIN_GAP_EMU / 360000.0))
+    return problems
+
+
+def image_text_checks(z, slide_part, root, inh):
+    """Check raster pictures for tiny baked-in text using tesseract OCR (if available)."""
+    tess = shutil.which('tesseract')
+    if not tess:
+        return [], []
+    try:
+        from PIL import Image
+    except ImportError:
+        return [], []
+    rels_part = posixpath.join(posixpath.dirname(slide_part), '_rels', posixpath.basename(slide_part) + '.rels')
+    if rels_part not in z.namelist():
+        return [], []
+    rmap = {}
+    for rel in ET.fromstring(z.read(rels_part)):
+        rid, tgt = rel.get('Id'), rel.get('Target', '')
+        if rid and tgt:
+            rmap[rid] = posixpath.normpath(posixpath.join(posixpath.dirname(slide_part), tgt))
+    r_embed = '{http://schemas.openxmlformats.org/officeDocument/2006/relationships}embed'
+    problems, notes = [], []
+    for el, sid, name, nested in shapes(root):
+        if el.tag != P + 'pic':
+            continue
+        blip = el.find('.//' + A + 'blip')
+        if blip is None:
+            continue
+        media_part = rmap.get(blip.get(r_embed))
+        if not media_part or media_part not in z.namelist():
+            continue
+        if not media_part.lower().endswith(('.png', '.jpg', '.jpeg')):
+            continue
+        box = inh.xfrm(el)
+        if box is None:
+            continue
+        x, y, w, h = box
+        if h <= 0:
+            continue
+        placed_h_pt = h / 12700.0
+        src_rect = el.find('./' + P + 'blipFill/' + A + 'srcRect')
+        crop_t = int(src_rect.get('t', 0)) / 100000.0 if src_rect is not None else 0.0
+        crop_b = int(src_rect.get('b', 0)) / 100000.0 if src_rect is not None else 0.0
+        crop_l = int(src_rect.get('l', 0)) / 100000.0 if src_rect is not None else 0.0
+        crop_r = int(src_rect.get('r', 0)) / 100000.0 if src_rect is not None else 0.0
+        try:
+            with tempfile.NamedTemporaryFile(suffix='.png') as tmp:
+                tmp.write(z.read(media_part))
+                tmp.flush()
+                with Image.open(tmp.name) as im:
+                    iw, ih = im.size
+                    if crop_t or crop_b or crop_l or crop_r:
+                        im = im.crop((int(iw * crop_l), int(ih * crop_t),
+                                      int(iw * (1.0 - crop_r)), int(ih * (1.0 - crop_b))))
+                    if im.mode in ('RGBA', 'LA'):
+                        bg = Image.new('RGB', im.size, (255, 255, 255))
+                        bg.paste(im, mask=im.split()[-1])
+                        im = bg
+                    elif im.mode != 'RGB':
+                        im = im.convert('RGB')
+                    eff_h_px = im.size[1]
+                    if eff_h_px <= 0:
+                        continue
+                    im.save(tmp.name, format='PNG')
+                out = subprocess.check_output(
+                    [tess, tmp.name, 'stdout', '--psm', '11', 'tsv'],
+                    stderr=subprocess.DEVNULL, text=True, timeout=15,
+                )
+        except Exception:
+            continue
+        tiny, small = [], []
+        for line in out.splitlines()[1:]:
+            cols = line.split('\t')
+            if len(cols) < 12:
+                continue
+            try:
+                conf = float(cols[10])
+                wh = int(cols[9])
+            except ValueError:
+                continue
+            word = cols[11].strip()
+            if wh <= 0 or len(word) < 2 or not re.search(r'[A-Za-z0-9]', word):
+                continue
+            est_pt = (wh / eff_h_px) * placed_h_pt / 0.72
+            if conf >= 75 and est_pt < MIN_IMG_HARD_PT:
+                tiny.append((est_pt, word))
+            elif conf >= 70 and MIN_IMG_HARD_PT <= est_pt < MIN_IMG_NOTE_PT:
+                small.append((est_pt, word))
+        if tiny:
+            tiny.sort()
+            sample = ', '.join('%r (~%.1f pt)' % (wd, pt) for pt, wd in tiny[:4])
+            problems.append('tiny text baked into image %r: %s (<%.0f pt on slide; move labels to native text or enlarge)'
+                            % (name, sample, MIN_IMG_HARD_PT))
+        elif small:
+            small.sort()
+            sample = ', '.join('%r (~%.1f pt)' % (wd, pt) for pt, wd in small[:4])
+            notes.append('note: small text in image %r: %s (%.0f-%.0f pt est. on slide; verify readability)'
+                         % (name, sample, MIN_IMG_HARD_PT, MIN_IMG_NOTE_PT))
+    return problems, notes
 
 
 def main():

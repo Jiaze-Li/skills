@@ -227,5 +227,219 @@ class SeriesTests(unittest.TestCase):
         self.assertNotIn('row of', out)
 
 
+class ImageTextTests(unittest.TestCase):
+    def test_tiny_baked_text_in_image_is_a_problem(self):
+        import shutil
+        import zipfile
+        if not shutil.which('tesseract'):
+            self.skipTest('tesseract not installed')
+        try:
+            from PIL import Image, ImageDraw, ImageFont
+        except ImportError:
+            self.skipTest('PIL not installed')
+
+        def make_deck(dst, text_px):
+            with tempfile.NamedTemporaryFile(suffix='.png', delete=False) as tf:
+                img_path = Path(tf.name)
+            try:
+                im = Image.new('RGB', (900, 600), (255, 255, 255))
+                draw = ImageDraw.Draw(im)
+                try:
+                    font = ImageFont.truetype('/System/Library/Fonts/Supplemental/Arial.ttf', text_px)
+                except OSError:
+                    font = ImageFont.load_default()
+                draw.text((80, 220), 'Sample label', fill=(0, 0, 0), font=font)
+                im.save(img_path, format='PNG')
+                img_bytes = img_path.read_bytes()
+            finally:
+                img_path.unlink(missing_ok=True)
+
+            pic_xml = (
+                '<p:pic><p:nvPicPr><p:cNvPr id="70" name="TestImg"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr>'
+                '<p:blipFill><a:blip r:embed="rId99"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>'
+                '<p:spPr><a:xfrm><a:off x="500000" y="2000000"/><a:ext cx="4572000" cy="3048000"/></a:xfrm>'
+                '<a:prstGeom prst="rect"/></p:spPr></p:pic>'
+            )
+            with zipfile.ZipFile(ROOT / 'template.pptx', 'r') as zin, zipfile.ZipFile(dst, 'w') as zout:
+                for item in zin.infolist():
+                    data = zin.read(item.filename)
+                    if item.filename == 'ppt/slides/slide30.xml':
+                        data = data.decode().replace('</p:spTree>', pic_xml + '</p:spTree>', 1).encode()
+                    elif item.filename == 'ppt/slides/_rels/slide30.xml.rels':
+                        rel = '<Relationship Id="rId99" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/test_img.png"/>'
+                        data = data.decode().replace('</Relationships>', rel + '</Relationships>', 1).encode()
+                    zout.writestr(item, data)
+                zout.writestr('ppt/media/test_img.png', img_bytes)
+
+        with tempfile.TemporaryDirectory() as d:
+            tiny_deck = Path(d) / 'tiny.pptx'
+            make_deck(tiny_deck, 20)   # 20 px / 600 px * 240 pt / 0.72 ≈ 8.0-9.0 pt
+            out = subprocess.run([sys.executable, str(ROOT / 'audit_deck.py'), str(tiny_deck), '4'],
+                                 capture_output=True, text=True)
+            self.assertEqual(out.returncode, 1, out.stdout)
+            self.assertIn('tiny text baked into image', out.stdout)
+
+            big_deck = Path(d) / 'big.pptx'
+            make_deck(big_deck, 64)    # ~25+ pt on slide
+            out2 = subprocess.run([sys.executable, str(ROOT / 'audit_deck.py'), str(big_deck), '4'],
+                                  capture_output=True, text=True)
+            self.assertEqual(out2.returncode, 0, out2.stdout)
+            self.assertNotIn('tiny text baked into image', out2.stdout)
+
+
+class DiagramHardGateTests(unittest.TestCase):
+    def test_thin_arrow_flagged_and_builder_arrow_passes(self):
+        import diagram_builder as db
+        with tempfile.TemporaryDirectory() as d:
+            dst = Path(d) / 'arr.pptx'
+            eb.patch_slide_in_pptx(
+                ROOT / 'template.pptx', dst, 4,
+                lambda xml: db.append_arrow(xml, 1000000, 2000000, 3000000, 2000000, role='callout')[0],
+            )
+            out = subprocess.run([sys.executable, str(ROOT / 'audit_deck.py'), str(dst), '4'],
+                                 capture_output=True, text=True)
+            self.assertEqual(out.returncode, 0, out.stdout)
+
+            # Thin arrow (0.75 pt) must fail
+            dst_thin = Path(d) / 'thin.pptx'
+            thin_cxn = (
+                '<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="88" name="ThinArrow"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr>'
+                '<p:spPr><a:xfrm><a:off x="1000000" y="2000000"/><a:ext cx="1500000" cy="0"/></a:xfrm>'
+                '<a:prstGeom prst="straightConnector1"><a:avLst/></a:prstGeom>'
+                '<a:ln w="9525"><a:solidFill><a:srgbClr val="E97132"/></a:solidFill>'
+                '<a:tailEnd type="triangle"/></a:ln></p:spPr></p:cxnSp>'
+            )
+            eb.patch_slide_in_pptx(
+                ROOT / 'template.pptx', dst_thin, 4,
+                lambda xml: xml.decode().replace('</p:spTree>', thin_cxn + '</p:spTree>', 1).encode(),
+            )
+            out2 = subprocess.run([sys.executable, str(ROOT / 'audit_deck.py'), str(dst_thin), '4'],
+                                  capture_output=True, text=True)
+            self.assertEqual(out2.returncode, 1, out2.stdout)
+            self.assertIn('ThinArrow', out2.stdout)
+
+    def test_overlapping_equation_and_mixed_text_flagged(self):
+        with tempfile.TemporaryDirectory() as d:
+            dst = Path(d) / 'ov.pptx'
+            def mutate(xml):
+                xml, _ = eb.append_equation_to_slide_xml(
+                    xml, [eb.sub('H', eb.op('DL'))],
+                    x=1000000, y=3000000, cx=3000000, cy=500000, size_pt=20.0)
+                xml, _ = eb.append_mixed_to_slide_xml(
+                    xml, [eb.prose('Below line', size_pt=20.0)],
+                    x=1000000, y=3200000, cx=3000000, cy=400000, size_pt=20.0)
+                return xml
+            eb.patch_slide_in_pptx(ROOT / 'template.pptx', dst, 4, mutate)
+            out = subprocess.run([sys.executable, str(ROOT / 'audit_deck.py'), str(dst), '4'],
+                                 capture_output=True, text=True)
+            self.assertEqual(out.returncode, 1, out.stdout)
+            self.assertIn('overlapping boxes', out.stdout)
+
+    def test_builder_rejects_small_body_label(self):
+        import diagram_builder as db
+        with self.assertRaises(ValueError):
+            db.append_label(b'<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" '
+                            b'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree/></p:cSld></p:sld>',
+                            'Too small', 0, 0, 1000000, 300000, role='body', size_pt=16.0)
+
+    def test_tall_fraction_overlap_caught_even_if_xml_cy_is_small(self):
+        with tempfile.TemporaryDirectory() as d:
+            dst = Path(d) / 'frac_ov.pptx'
+            def mutate(xml):
+                xml, _ = eb.append_equation_to_slide_xml(
+                    xml, [eb.frac('a', 'b')],
+                    x=1000000, y=3000000, cx=3000000, cy=250000, size_pt=20.0)
+                xml, _ = eb.append_mixed_to_slide_xml(
+                    xml, [eb.prose('Next line', size_pt=18.0)],
+                    x=1000000, y=3400000, cx=3000000, cy=300000, size_pt=18.0)
+                return xml
+            eb.patch_slide_in_pptx(ROOT / 'template.pptx', dst, 4, mutate)
+            out = subprocess.run([sys.executable, str(ROOT / 'audit_deck.py'), str(dst), '4'],
+                                 capture_output=True, text=True)
+            self.assertEqual(out.returncode, 1, out.stdout)
+            self.assertIn('overlapping boxes', out.stdout)
+
+    def test_stack_vertical_refuses_overflow(self):
+        import diagram_builder as db
+        slots = db.stack_vertical(5000000, 6200000, [400000, 300000, 300000], gap=60000)
+        self.assertEqual(len(slots), 3)
+        with self.assertRaises(ValueError):
+            db.stack_vertical(5000000, 5800000, [400000, 300000, 300000], gap=60000)
+
+    def test_dead_zone_15_to_19_pt_explicit_text_is_flagged(self):
+        code, out = run_audit(box(50, 'Mid size', rpr='sz="1600"'))
+        self.assertEqual(code, 1, out)
+        self.assertIn('dead zone 15-19 pt', out)
+        code, out = run_audit(box(50, 'Remark', rpr='sz="1400"'))
+        self.assertEqual(code, 0, out)
+        code, out = run_audit(box(50, 'Body', rpr='sz="2000"'))
+        self.assertEqual(code, 0, out)
+
+    def test_dashed_arrow_passes_audit(self):
+        import diagram_builder as db
+        with tempfile.TemporaryDirectory() as d:
+            dst = Path(d) / 'dash.pptx'
+            eb.patch_slide_in_pptx(
+                ROOT / 'template.pptx', dst, 4,
+                lambda xml: db.append_arrow(xml, 1000000, 2000000, 3000000, 2600000, role='callout', dashed=True)[0],
+            )
+            out = subprocess.run([sys.executable, str(ROOT / 'audit_deck.py'), str(dst), '4'],
+                                 capture_output=True, text=True)
+            self.assertEqual(out.returncode, 0, out.stdout)
+
+    def test_stacked_fraction_width_uses_max_not_sum(self):
+        with tempfile.TemporaryDirectory() as d:
+            dst = Path(d) / 'frac_w.pptx'
+            def mutate(xml):
+                line = [
+                    'A', eb.delim('H'), eb.op(' = '),
+                    eb.frac(
+                        eb.group(eb.sub('R', eb.op('AHE')), eb.sub('H', eb.op('DL'))),
+                        eb.group(eb.op('2'), eb.delim('H', eb.op('+'), eb.sub('H', 'k'))),
+                    ),
+                    eb.op(' + '), eb.sub('R', eb.op('ONE')), 'H', eb.op(' + '), eb.sub('R', eb.op('ther')),
+                ]
+                xml, _ = eb.append_equation_to_slide_xml(
+                    xml, line, x=6650000, y=5000000, cx=4850000, cy=600000, size_pt=20.0, role='body')
+                return xml
+            eb.patch_slide_in_pptx(ROOT / 'template.pptx', dst, 4, mutate)
+            out = subprocess.run([sys.executable, str(ROOT / 'audit_deck.py'), str(dst), '4'],
+                                 capture_output=True, text=True)
+            self.assertEqual(out.returncode, 0, out.stdout)
+            self.assertNotIn('may overflow the right edge', out.stdout)
+
+    def test_cramped_vertical_gap_between_boxes_is_flagged(self):
+        with tempfile.TemporaryDirectory() as d:
+            dst_cramped = Path(d) / 'cramped.pptx'
+            def mutate_cramped(xml):
+                xml, _ = eb.append_equation_to_slide_xml(
+                    xml, [eb.sub('H', eb.op('DL'))],
+                    x=1000000, y=3000000, cx=3000000, cy=400000, size_pt=20.0, role='body')
+                xml, _ = eb.append_mixed_to_slide_xml(
+                    xml, [eb.prose('Below line', size_pt=20.0)],
+                    x=1000000, y=3460000, cx=3000000, cy=360000, size_pt=20.0, role='body')
+                return xml
+            eb.patch_slide_in_pptx(ROOT / 'template.pptx', dst_cramped, 4, mutate_cramped)
+            out = subprocess.run([sys.executable, str(ROOT / 'audit_deck.py'), str(dst_cramped), '4'],
+                                 capture_output=True, text=True)
+            self.assertEqual(out.returncode, 1, out.stdout)
+            self.assertIn('cramped boxes', out.stdout)
+
+            dst_ok = Path(d) / 'ok_gap.pptx'
+            def mutate_ok(xml):
+                xml, _ = eb.append_equation_to_slide_xml(
+                    xml, [eb.sub('H', eb.op('DL'))],
+                    x=1000000, y=3000000, cx=3000000, cy=400000, size_pt=20.0, role='body')
+                xml, _ = eb.append_mixed_to_slide_xml(
+                    xml, [eb.prose('Below line', size_pt=20.0)],
+                    x=1000000, y=3560000, cx=3000000, cy=360000, size_pt=20.0, role='body')
+                return xml
+            eb.patch_slide_in_pptx(ROOT / 'template.pptx', dst_ok, 4, mutate_ok)
+            out2 = subprocess.run([sys.executable, str(ROOT / 'audit_deck.py'), str(dst_ok), '4'],
+                                  capture_output=True, text=True)
+            self.assertEqual(out2.returncode, 0, out2.stdout)
+            self.assertNotIn('cramped boxes', out2.stdout)
+
+
 if __name__ == '__main__':
     unittest.main()

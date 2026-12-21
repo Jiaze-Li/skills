@@ -3,13 +3,13 @@
 Reference: the signed-off model slide of the current deck (usually slide 2). Match it by default. These are visual standards, not universal scientific constraints; allow a reasoned exception if clarity or the source requires it. Report material deviations. Scientific accuracy and faithful sources remain hard rules.
 
 ## 1. Text: sizes, kinds, fonts
-- **Explicit size:** set the intended point size on every generated or modified text/equation run, including tags, labels, captions and remarks; do not rely on inherited theme sizes. Preserve untouched user-authored runs. Verify effective size in the rendered slide and use the audit where applicable.
-- **Page title:** 28 pt, bold, black, Arial, one line, left, same position on every slide.
-- **Section tag** (e.g. "01 / MOTIVATION"): 16 pt, bold, dark blue, small orange bar to its left, same position on every slide.
-- **Two kinds of text:** decide the kind for each text before choosing its size.
-  - *Body* = information the audience is expected to read: titles, equations, labels, captions next to or inside a figure (including small analogy sketches), the key sentence, text in boxes. **20 pt or more, black.** Scale key numbers or conclusions up (24–40 pt) for hierarchy; never shrink essential text below 20 pt (adjust layout, simplify, or split slides instead). Box titles are optional; if used, 22–24 pt and they carry content, never format words like "LOGIC CHAIN".
-  - *Remark* = there for another reason (citation or DOI, paper source tag, "E exaggerated" under the big E, colour key, a definition kept for completeness, footer, supplementary notation). **12–14 pt**, at the side or edge, **never grey**, never under 12 pt. Test: if the audience skipped it, would the talk still work? Yes = remark. Avoid shrinking body to make room or making remarks compete with the main message.
-- **Fonts:** Arial throughout for words (titles, tags, captions, key sentences, remarks, words in boxes). Math is a native equation (section 2).
+Mechanical bounds live in `tokens.py` and are enforced by `diagram_builder.py`, `equation_builder.py` (when `role=` is passed), `audit_deck.py`, and `deck_install.py install` (auto-gate on changed slides; `--force` overrides justified exceptions).
+- **Explicit size:** set the intended point size on every generated or modified text/equation run; do not rely on inherited theme sizes. Preserve untouched user-authored runs.
+- **Two zones only (no 15–19 pt dead zone):**
+  - *Body* = information the audience is expected to read: titles (28 pt), equations, labels, captions next to or inside a figure, the key sentence, text in boxes. **`>= 20 pt`, black.** Scale key numbers/conclusions up (24–40 pt) for hierarchy; never shrink body below 20 pt (simplify or split slides instead). Box titles are optional and carry content, never format words like "LOGIC CHAIN".
+  - *Remark* = there for another reason (citation/DOI, paper source tag, colour key, axis labels/ticks, footer, supplementary notation). **`12–14 pt`, never grey.** Test: if the audience skipped it, would the talk still work? Yes = remark.
+  - Section tag (`16 pt`, bold, dark blue, small orange bar) is the only exception between the two zones.
+- **Fonts:** Arial throughout for words; math is a native equation (section 2).
 - **Phrasing and line breaks:** use short phrases for quick scanning and full sentences when the logic needs them. Emphasize the words that carry the distinction. Keep phrases together and break at meaning boundaries only when needed.
 
 ## 2. Equations
@@ -33,7 +33,7 @@ Reference: the signed-off model slide of the current deck (usually slide 2). Mat
 - **Wrap a long series like an equation:** break where the equation would break; the operator (+) starts the second line; the result (= or →) goes at the end.
 - **Operators carry meaning:** → (orange, like the key arrows) when the right side is not a strict sum (e.g. the total contains all orders), = only for strict equality. Cause marks sit next to the sign they belong to (the E arrow right above the first +) and animate with it.
 - **Paper figures and sources:** crop only stray fragments, preserve aspect ratio and axes. Keep evidence values in the body. Place each citation beside the figure, value or claim it supports. Lay them out, move them and reveal them together. Reserve the footer for sources supporting the whole slide. Use 12 pt black Arial throughout for citations. Use surnames (A & B for two, A et al. for three or more), italic standard journal abbreviation, bold volume, page or article number and parenthesized year, e.g. Sala & Gambardella, *Phys. Rev. Research* **4**, 033037 (2022), Fig. 3. Link verified DOIs without printing URLs. Use consistent internal labels such as Manuscript Fig. 2a,b, SI Fig. S19 and Response Letter Fig. R7b,e. Verify locators against the actual source version, especially when revisions renumber figures. The audit checks recognizable text and styling only.
-- **Own drawings:** prefer flat shading, no outlines and native editable grouped shapes when suitable. Labels reuse the equation symbols.
+- **Own drawings:** use `diagram_builder.py` for native flat shapes, vector arrows (solid or `dashed=True`), role-checked labels and `stack_vertical()` card layout (all constants live in `tokens.py`). Keep graphics and readable text separate; when text must stay in a plotted image (e.g. ticks), set `figsize` 1:1 to its placed slide size. Labels reuse the equation symbols.
 
 ## 5. Pre-flight checklist (look at the rendered slide)
 Check changed slides against sections 1–4, and that no equation renders blank, no new shape hides behind a filled box, and directional figures match their sign check (representation.md).

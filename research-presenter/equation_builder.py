@@ -53,7 +53,14 @@ from typing import Iterable, Sequence
 import xml.etree.ElementTree as ET
 import zipfile
 
+import sys
+from pathlib import Path
 from lxml import etree as LET
+
+_SKILL_DIR = str(Path(__file__).resolve().parent)
+if _SKILL_DIR not in sys.path:
+    sys.path.insert(0, _SKILL_DIR)
+import tokens  # noqa: E402
 
 NS_A = "http://schemas.openxmlformats.org/drawingml/2006/main"
 NS_A14 = "http://schemas.microsoft.com/office/drawing/2010/main"
@@ -978,8 +985,11 @@ def append_equation_to_slide_xml(
     color: str = "000000",
     font: str = "Cambria Math",
     fallback_text: str | None = None,
+    role: str | None = None,
 ) -> tuple[bytes, int]:
     """Parse ``slide_xml`` preserving namespaces, append a native equation shape, and return ``(xml_bytes, shape_id)``."""
+    if role is not None:
+        tokens.validate_size_for_role(size_pt, role)
     root = LET.fromstring(slide_xml)
     used = existing_shape_ids(root)
     if shape_id is not None:
@@ -1121,8 +1131,11 @@ def append_mixed_to_slide_xml(
     font: str = "Arial",
     math_font: str = "Cambria Math",
     fallback_text: str | None = None,
+    role: str | None = None,
 ) -> tuple[bytes, int]:
     """Parse ``slide_xml``, append a mixed Arial + inline OMML equation shape, and return ``(xml_bytes, shape_id)``."""
+    if role is not None:
+        tokens.validate_size_for_role(size_pt, role)
     root = LET.fromstring(slide_xml)
     used = existing_shape_ids(root)
     if shape_id is not None:

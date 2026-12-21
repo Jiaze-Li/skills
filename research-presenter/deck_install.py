@@ -322,7 +322,65 @@ def replace_atomically(deck, new, state, ppt):
             staged.unlink()
 
 
-def install(deck, new, work, ppt, slide=1, reopen=True, settle=SETTLE_BEFORE_OPEN, timeout=OPEN_TIMEOUT):
+def _slide_digests(path):
+    """Return ordered list of (1-based slide_num, sha256_of_xml_and_media) for a pptx."""
+    p_ns = '{http://schemas.openxmlformats.org/presentationml/2006/main}'
+    r_ns = '{http://schemas.openxmlformats.org/officeDocument/2006/relationships}'
+    out = []
+    with zipfile.ZipFile(path) as z:
+        names = set(z.namelist())
+        if 'ppt/presentation.xml' not in names or 'ppt/_rels/presentation.xml.rels' not in names:
+            return out
+        pres = ET.fromstring(z.read('ppt/presentation.xml'))
+        rels = ET.fromstring(z.read('ppt/_rels/presentation.xml.rels'))
+        rmap = {r.get('Id'): r.get('Target', '') for r in rels}
+        for i, sld in enumerate(pres.iter(p_ns + 'sldId'), 1):
+            tgt = rmap.get(sld.get(r_ns + 'id'), '')
+            if not tgt:
+                continue
+            part = 'ppt/' + tgt.lstrip('/')
+            if part not in names:
+                continue
+            h = hashlib.sha256()
+            h.update(z.read(part))
+            srels_part = 'ppt/slides/_rels/' + Path(part).name + '.rels'
+            if srels_part in names:
+                srels = ET.fromstring(z.read(srels_part))
+                for sr in sorted(srels, key=lambda e: e.get('Id', '')):
+                    st = sr.get('Target', '')
+                    if 'media/' in st:
+                        mpart = 'ppt/' + st.replace('../', '').lstrip('/')
+                        if mpart in names:
+                            h.update(mpart.encode())
+                            h.update(z.read(mpart))
+            out.append((i, part, h.hexdigest()))
+    return out
+
+
+def _changed_slides(backup, new):
+    old_by_part = {part: dg for _, part, dg in _slide_digests(backup)}
+    return [i for i, part, dg in _slide_digests(new) if old_by_part.get(part) != dg]
+
+
+def _run_audit_gate(backup, new, force=False):
+    if force:
+        return
+    audit_py = Path(__file__).with_name('audit_deck.py')
+    if not audit_py.is_file():
+        return
+    changed = _changed_slides(backup, new)
+    if not changed:
+        return
+    res = subprocess.run(
+        [sys.executable, str(audit_py), str(new), *[str(n) for n in changed]],
+        capture_output=True, text=True, timeout=120,
+    )
+    if res.returncode != 0:
+        detail = (res.stdout + '\n' + res.stderr).strip()
+        raise Refused('audit_deck.py failed on changed slide(s) %s (use --force to override):\n%s' % (changed, detail))
+
+
+def install(deck, new, work, ppt, slide=1, reopen=True, settle=SETTLE_BEFORE_OPEN, timeout=OPEN_TIMEOUT, force=False):
     """Return None when everything is confirmed, else a message about the unconfirmed reopen."""
     deck, work = _resolve(deck, work)
     new = Path(new).resolve()
@@ -334,6 +392,7 @@ def install(deck, new, work, ppt, slide=1, reopen=True, settle=SETTLE_BEFORE_OPE
         raise Refused('NEW must be a separate file')
     check_package(new)
     _must_be_untouched(deck, state, ppt)
+    _run_audit_gate(Path(state['backup']), new, force=force)
     wanted = digest(new)
     replace_atomically(deck, new, state, ppt)
     state_file.unlink()
@@ -369,6 +428,7 @@ def main(argv=None, ppt=None):
         p.add_argument('deck')
         if cmd == 'install':
             p.add_argument('new')
+            p.add_argument('--force', action='store_true', help='skip audit_deck.py gate on changed slides')
             how = p.add_mutually_exclusive_group()
             how.add_argument('--slide', type=int, default=1)
             how.add_argument('--no-reopen', action='store_true')
@@ -387,7 +447,7 @@ def main(argv=None, ppt=None):
             finish(a.deck, a.work, ppt)
             print('work directory deleted')
             return 0
-        warning = install(a.deck, a.new, a.work, ppt, slide=a.slide, reopen=not a.no_reopen)
+        warning = install(a.deck, a.new, a.work, ppt, slide=a.slide, reopen=not a.no_reopen, force=a.force)
     except (Refused, subprocess.TimeoutExpired) as e:
         print('REFUSED: %s' % e, file=sys.stderr)
         return 1
