@@ -5,10 +5,11 @@ usage:
   python3 deck_install.py apply  DECK.pptx --script EDIT.py --work DIR [--slide N | --no-reopen] [--force] [--keep-work] [-- ARGS...]
   python3 deck_install.py finish DECK.pptx --work DIR
 
-apply    closes this deck (saving) if it is open, backs up the saved file into DIR, runs
-         EDIT.py BACKUP CANDIDATE [ARGS...], runs audit_deck.py on changed slides, atomically
-         replaces DECK, waits, reopens on slide N, and deletes DIR. Keeps DIR on any error
-         or exit code 2 so retries are safe.
+apply    preflights EDIT.py + audit_deck.py on a read-only copy before touching PowerPoint;
+         only after preflight passes does it close this deck (saving) if open, back up the
+         saved file into DIR, apply the edit (re-running if close-saving changed the file),
+         atomically replace DECK, wait, reopen on slide N, and delete DIR. Keeps DIR on any
+         post-close error or exit code 2 so retries are safe.
 finish   deletes DIR with everything in it, backup included (for --keep-work or after an
          error / exit 2 is settled). Refuses while a file inside DIR is open in PowerPoint.
 
@@ -416,36 +417,54 @@ def install(deck, new, work, ppt, slide=1, reopen=True, settle=SETTLE_BEFORE_OPE
     return None
 
 
+def _run_edit_script(script, src, dst, script_args):
+    res = subprocess.run(
+        [sys.executable, str(script), str(src), str(dst), *script_args],
+        capture_output=True, text=True, timeout=300,
+    )
+    if res.returncode != 0:
+        detail = (res.stdout + '\n' + res.stderr).strip()
+        raise Refused('edit script failed (exit %d)%s' % (res.returncode, (':\n' + detail) if detail else ''))
+    if not dst.is_file():
+        raise Refused('edit script did not create %s' % dst)
+    return res.stdout.strip()
+
+
 def apply(deck, script, work, ppt, slide=1, reopen=True,
           settle_close=SETTLE_AFTER_CLOSE, settle_open=SETTLE_BEFORE_OPEN,
           timeout=OPEN_TIMEOUT, force=False, keep_work=False, script_args=()):
-    """Run begin -> edit script -> install (with audit gate) -> finish in one call.
+    """Preflight on a read-only copy before closing PowerPoint, then install and clean up.
 
-    Returns (warning, script_stdout). Keeps work directory on any error or unconfirmed reopen.
+    Returns (warning, script_stdout). Failures during preflight never close PowerPoint or
+    create DIR; failures after close (or unconfirmed reopen) keep DIR intact.
     """
     script = Path(script).resolve()
     if not script.is_file():
         raise Refused('no such script: %s' % script)
     deck_path, work_path = _resolve(deck, work)
     _check_work(deck_path, work_path)
-    backup, _ = begin(deck_path, work_path, ppt, settle=settle_close)
-    new = work_path / ('%s.candidate.pptx' % deck_path.stem)
-    if new.exists():
-        new.unlink()
-    res = subprocess.run(
-        [sys.executable, str(script), str(backup), str(new), *script_args],
-        capture_output=True, text=True, timeout=300,
-    )
-    if res.returncode != 0:
-        detail = (res.stdout + '\n' + res.stderr).strip()
-        raise Refused('edit script failed (exit %d)%s' % (res.returncode, (':\n' + detail) if detail else ''))
-    if not new.is_file():
-        raise Refused('edit script did not create %s' % new)
+    with tempfile.TemporaryDirectory() as pre_dir:
+        pre_src = Path(pre_dir) / deck_path.name
+        pre_dst = Path(pre_dir) / ('%s.candidate.pptx' % deck_path.stem)
+        shutil.copyfile(deck_path, pre_src)
+        pre_sha = digest(pre_src)
+        script_out = _run_edit_script(script, pre_src, pre_dst, script_args)
+        check_package(pre_dst)
+        _run_audit_gate(pre_src, pre_dst, force=force)
+
+        backup, _ = begin(deck_path, work_path, ppt, settle=settle_close)
+        new = work_path / ('%s.candidate.pptx' % deck_path.stem)
+        if new.exists():
+            new.unlink()
+        if digest(backup) == pre_sha:
+            shutil.copyfile(pre_dst, new)
+        else:
+            script_out = _run_edit_script(script, backup, new, script_args)
     warning = install(deck_path, new, work_path, ppt, slide=slide, reopen=reopen,
                       settle=settle_open, timeout=timeout, force=force)
     if warning is None and not keep_work:
         finish(deck_path, work_path, ppt)
-    return warning, res.stdout.strip()
+    return warning, script_out
 
 
 def main(argv=None, ppt=None):

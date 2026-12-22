@@ -360,7 +360,7 @@ else:
         ppt = Fake(self.deck)
         warning, out = di.apply(self.deck, script, self.work, ppt, slide=2, settle_close=0, settle_open=0, timeout=0)
         self.assertIsNone(warning)
-        self.assertIn('.backup-', out)
+        self.assertIn('talk.pptx', out)
         self.assertEqual(ppt.closed, ['talk.pptx'])
         self.assertEqual(ppt.opened, [self.deck])
         self.assertFalse(self.work.exists())
@@ -375,30 +375,61 @@ else:
         self.assertEqual(ppt.closed, [])
         self.assertFalse(self.work.exists())
 
-    def test_apply_script_failure_keeps_deck_and_work(self):
+    def test_apply_script_failure_refuses_before_closing_ppt(self):
         script = self._write_script('edit_fail.py', 'import sys\nprint("boom", file=sys.stderr)\nsys.exit(3)\n')
         ppt = Fake(self.deck)
         with self.assertRaises(di.Refused) as ctx:
             di.apply(self.deck, script, self.work, ppt, settle_close=0, settle_open=0, timeout=0)
         self.assertIn('boom', str(ctx.exception))
+        self.assertEqual(ppt.closed, [])
         self.assertEqual(self.deck.read_bytes(), self.old)
-        self.assertTrue(self.work.exists())
-        self.assertEqual(len(self.backups()), 1)
+        self.assertFalse(self.work.exists())
 
-    def test_apply_audit_failure_keeps_work_and_allows_retry(self):
+    def test_apply_audit_failure_refuses_before_closing_ppt_and_allows_retry(self):
         bad = self._make_slide_script('edit_bad.py', small=True)
         good = self._make_slide_script('edit_good.py', small=False)
+        ppt = Fake(self.deck)
         with self.assertRaises(di.Refused) as ctx:
-            di.apply(self.deck, bad, self.work, Fake(), slide=2, reopen=False, settle_close=0, settle_open=0, timeout=0)
+            di.apply(self.deck, bad, self.work, ppt, slide=2, reopen=False, settle_close=0, settle_open=0, timeout=0)
         self.assertIn('8.0 pt', str(ctx.exception))
+        self.assertEqual(ppt.closed, [])
         self.assertEqual(self.deck.read_bytes(), self.old)
-        self.assertTrue(self.work.exists())
-        warning, _ = di.apply(self.deck, good, self.work, Fake(), slide=2, reopen=False,
+        self.assertFalse(self.work.exists())
+        warning, _ = di.apply(self.deck, good, self.work, ppt, slide=2, reopen=False,
                               settle_close=0, settle_open=0, timeout=0)
         self.assertIsNone(warning)
+        self.assertEqual(ppt.closed, ['talk.pptx'])
         self.assertFalse(self.work.exists())
         with zipfile.ZipFile(self.deck) as z:
             self.assertIn('ppt/slides/slide2.xml', z.namelist())
+
+    def test_apply_reruns_script_when_close_saving_changes_deck(self):
+        script = self._write_script('edit_copy_add.py', '''import sys, zipfile
+src, dst = sys.argv[1], sys.argv[2]
+with zipfile.ZipFile(src, 'r') as zi, zipfile.ZipFile(dst, 'w') as zo:
+    for item in zi.infolist():
+        data = zi.read(item.filename)
+        if item.filename == 'ppt/slides/slide1.xml':
+            data = data.replace(b'</p:spTree>', b'<p:sp><p:nvSpPr><p:cNvPr id="9" name="from-script"/></p:nvSpPr></p:sp></p:spTree>')
+        zo.writestr(item, data)
+print('ran-on=' + src)
+''')
+        deck = self.deck
+
+        class SavesOnClose(Fake):
+            def close_saving(self, name):
+                with zipfile.ZipFile(deck, 'a') as z:
+                    z.writestr('ppt/notes.txt', 'unsaved-edit')
+                super().close_saving(name)
+
+        ppt = SavesOnClose(self.deck)
+        warning, out = di.apply(self.deck, script, self.work, ppt, slide=1, reopen=False,
+                                settle_close=0, settle_open=0, timeout=0)
+        self.assertIsNone(warning)
+        self.assertIn('.backup-', out)
+        with zipfile.ZipFile(self.deck) as z:
+            self.assertIn('ppt/notes.txt', z.namelist())
+            self.assertIn(b'from-script', z.read('ppt/slides/slide1.xml'))
 
     def test_apply_unconfirmed_reopen_keeps_work(self):
         script = self._make_slide_script('edit_reopen.py', small=False)
