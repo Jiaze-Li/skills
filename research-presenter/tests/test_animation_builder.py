@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import animation_builder as ab  # noqa: E402
 import equation_builder as eb  # noqa: E402
+from slide_xml import equation  # noqa: E402
 
 P = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
 NS = ('xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
@@ -149,12 +150,9 @@ class TemplateSampleTests(unittest.TestCase):
 
 def build_sample(dst):
     """Slide 4 of the template plus a two-line derivation revealed top-down, then the key sentence."""
-    line1 = [eb.sub("f", eb.op("0")), eb.op(" → "), eb.sup("f", eb.group(eb.op("("), "n", eb.op(")")))]
-    line2 = [eb.sub("j", "y"), eb.op(" ∝ "), eb.sup("E", eb.op("3"))]
-
     def mutate(xml):
-        xml, a = eb.append_equation_to_slide_xml(xml, line1, x=900000, y=2200000, cx=6000000, cy=700000, size_pt=24)
-        xml, b = eb.append_equation_to_slide_xml(xml, line2, x=900000, y=3100000, cx=6000000, cy=700000, size_pt=24)
+        xml, a = equation(xml, r"$f_0 \to f^{(n)}$", 900000, 2200000, 6000000, style="equation")
+        xml, b = equation(xml, r"$j_y \propto E^3$", 900000, 3100000, 6000000, style="equation")
         seq = ab.Sequence().click(ab.wipe(a, "down"), ab.wipe(b, "down")).click(ab.fade(4))
         return ab.set_timing(xml, seq)
 

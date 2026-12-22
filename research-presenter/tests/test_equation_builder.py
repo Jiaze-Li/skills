@@ -20,6 +20,7 @@ def _load(name: str):
     return mod
 
 eb = _load("equation_builder")
+import slide_xml as slide_xml_mod  # noqa: E402
 
 M = f"{{{eb.NS_M}}}"
 A = f"{{{eb.NS_A}}}"
@@ -146,21 +147,7 @@ class EquationBuilderTests(unittest.TestCase):
         self.assertIn("p", stys)
 
     def test_alternate_content_packaging_and_slide_audit(self):
-        eq_expr = [
-            eb.sub(eb.vec("j"), "y"),
-            eb.op(" = "),
-            eb.integral(
-                eb.group(
-                    eb.frac(eb.op("∂"), eb.group(eb.op("∂"), eb.sub("k", "x"))),
-                    eb.sub("f", eb.op("0")),
-                    eb.op(" "),
-                    eb.sub("Ω", eb.group("n", eb.op(","), "c")),
-                ),
-                lower="BZ",
-            ),
-            eb.op(" "),
-            eb.sup(eb.vec("E"), eb.group(eb.op("3"), "ω")),
-        ]
+        markup = r"$\vec{j}_y = \int_{BZ}\frac{\partial}{\partial k_x}f_0\Omega_{n,c}\,\vec{E}^{3\omega}$"
 
         with tempfile.TemporaryDirectory() as td:
             src = Path(td) / "src.pptx"
@@ -168,17 +155,7 @@ class EquationBuilderTests(unittest.TestCase):
             _minimal_pptx(src, with_timing=True)
 
             def mutator(slide_xml: bytes) -> bytes:
-                out, sid = eb.append_equation_to_slide_xml(
-                    slide_xml,
-                    eq_expr,
-                    name="EqMain",
-                    x=1000000,
-                    y=2500000,
-                    cx=6000000,
-                    cy=900000,
-                    size_pt=24,
-                    color="1F4E79",
-                )
+                out, sid = slide_xml_mod.equation(slide_xml, markup, 1000000, 2500000, 6000000, style="equation")
                 self.assertEqual(sid, 3)
                 return out
 
@@ -214,10 +191,6 @@ class EquationBuilderTests(unittest.TestCase):
                 self.assertEqual(tgt.get("spid"), "2")
 
     def test_explicit_validation_errors(self):
-        with self.assertRaises(ValueError):
-            eb.build_equation_paragraph(eb.r("x"), para_align="c")
-        with self.assertRaises(ValueError):
-            eb.build_omath_para(eb.r("x"), align="ctr")
         with self.assertRaises(ValueError):
             eb.r("x", color="not-a-color")
         with self.assertRaises(ValueError):
@@ -258,14 +231,7 @@ class EquationBuilderTests(unittest.TestCase):
             b'</mc:Choice></mc:AlternateContent>'
             b'</p:spTree></p:cSld></p:sld>'
         )
-        out, sid = eb.append_equation_to_slide_xml(
-            slide_xml,
-            eb.sub("E", "y"),
-            x=800000,
-            y=2000000,
-            cx=2000000,
-            cy=600000,
-        )
+        out, sid = slide_xml_mod.equation(slide_xml, "$E_y$", 800000, 2000000, 2000000)
         self.assertEqual(sid, 2)
         text = out.decode("utf-8")
         self.assertIn('xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main"', text)
@@ -280,28 +246,13 @@ class EquationBuilderTests(unittest.TestCase):
             with zipfile.ZipFile(src, "r") as z:
                 slide_xml = z.read("ppt/slides/slide1.xml")
 
-            with self.assertRaises(ValueError):
-                eb.append_equation_to_slide_xml(
-                    slide_xml,
-                    eb.r("x"),
-                    shape_id=2,
-                    x=800000,
-                    y=2000000,
-                    cx=2000000,
-                    cy=600000,
-                )
+            def add_duplicate(slide):
+                shape, _, _ = slide._sp("Dup", 2, 5, 3, 1)
+                shape.find(f".//{P}cNvPr").set("id", "2")
+                slide._add(shape)
 
-            root = ET.fromstring(slide_xml)
-            dup_shape = eb.build_equation_shape(
-                eb.r("x"),
-                shape_id=2,
-                x=800000,
-                y=2000000,
-                cx=2000000,
-                cy=600000,
-            )
             with self.assertRaises(ValueError):
-                eb.insert_shape(root, dup_shape)
+                slide_xml_mod.edit(slide_xml, add_duplicate)
 
     def test_patch_slide_in_pptx_refuses_to_overwrite_existing_target(self):
         with tempfile.TemporaryDirectory() as td:
@@ -368,14 +319,7 @@ class EquationBuilderTests(unittest.TestCase):
             b'<p:extLst><p:ext uri="{00000000-0000-0000-0000-000000000000}"/></p:extLst>'
             b'</p:spTree></p:cSld></p:sld>'
         )
-        out, _sid = eb.append_equation_to_slide_xml(
-            slide_xml,
-            eb.sub("E", "y"),
-            x=800000,
-            y=2000000,
-            cx=2000000,
-            cy=600000,
-        )
+        out, _sid = slide_xml_mod.equation(slide_xml, "$E_y$", 800000, 2000000, 2000000)
         root = ET.fromstring(out)
         text = out.decode("utf-8")
         # Requires must reference the declared x14 prefix, not an undeclared a14
@@ -386,68 +330,6 @@ class EquationBuilderTests(unittest.TestCase):
         children = list(sp_tree)
         self.assertEqual(children[-1].tag, f"{P}extLst")
         self.assertEqual(children[-2].tag, f"{MC}AlternateContent")
-
-    def test_append_mixed_to_slide_xml_and_audit(self):
-        with tempfile.TemporaryDirectory() as td:
-            src = Path(td) / "src.pptx"
-            dst = Path(td) / "dst.pptx"
-            _minimal_pptx(src)
-
-            def mutator(xml: bytes) -> bytes:
-                out, sid = eb.append_mixed_to_slide_xml(
-                    xml,
-                    [eb.prose("In-plane ", bold=True, color="1F3864"), [eb.sub("H", eb.op("k"))], " saturation"],
-                    ["Second line with ", [eb.sub("t", eb.op("2g")), eb.op("–"), eb.sub("e", eb.op("g"))]],
-                    x=800000,
-                    y=2000000,
-                    cx=5000000,
-                    cy=900000,
-                    size_pt=20.0,
-                )
-                self.assertEqual(sid, 3)
-                return out
-
-            eb.patch_slide_in_pptx(str(src), str(dst), 1, mutator)
-            proc = subprocess.run(
-                [sys.executable, str(ROOT / "audit_deck.py"), str(dst), "1"],
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            self.assertEqual(proc.returncode, 0, msg=proc.stdout + proc.stderr)
-            self.assertIn("0 problem(s)", proc.stdout)
-
-            with zipfile.ZipFile(dst, "r") as z:
-                root = ET.fromstring(z.read("ppt/slides/slide1.xml"))
-                choice = root.find(f".//{MC}Choice")
-                self.assertIsNotNone(choice)
-                self.assertEqual(len(choice.findall(f".//{A14}m/{M}oMathPara/{M}oMath")), 2)
-                for jc in choice.iter(f"{M}jc"):
-                    self.assertIn(f"{M}val", jc.attrib)
-
-    def test_append_mixed_prose_only_returns_plain_sp(self):
-        with tempfile.TemporaryDirectory() as td:
-            src = Path(td) / "src.pptx"
-            dst = Path(td) / "dst.pptx"
-            _minimal_pptx(src)
-
-            def mutator(xml: bytes) -> bytes:
-                out, sid = eb.append_mixed_to_slide_xml(
-                    xml,
-                    [eb.prose("Heading", bold=True)],
-                    ["Plain text only"],
-                    x=800000, y=2000000, cx=4000000, cy=800000, size_pt=20.0,
-                )
-                self.assertEqual(sid, 3)
-                return out
-
-            eb.patch_slide_in_pptx(str(src), str(dst), 1, mutator)
-            with zipfile.ZipFile(dst, "r") as z:
-                root = ET.fromstring(z.read("ppt/slides/slide1.xml"))
-                self.assertIsNone(root.find(f".//{MC}AlternateContent"))
-            proc = subprocess.run([sys.executable, str(ROOT / "audit_deck.py"), str(dst), "1"],
-                                  capture_output=True, text=True, check=False)
-            self.assertEqual(proc.returncode, 0, msg=proc.stdout + proc.stderr)
 
 
 if __name__ == "__main__":

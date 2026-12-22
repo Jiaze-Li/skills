@@ -1,19 +1,25 @@
 #!/usr/bin/env python3
-"""Audit a talk deck against the research-presenter format rules (read-only).
+"""Audit a talk deck against the design system (read-only).
 
-usage: python3 audit_deck.py DECK.pptx [slide numbers...]
+usage: python3 audit_deck.py [--skip CHECK] DECK.pptx [slide numbers...]
 
-Prints per slide: tag size, title size/length, effective text size (explicit, or inherited
-from the shape, layout, master or deck defaults) under 12 pt outside the footer (12-19 pt
-is a note only), grey text, fonts other than Arial / Cambria Math (theme fonts resolved),
-shapes touching the slide edge, duplicate shape ids, the animation summary (clicks, effects
-whose target does not exist, text targets without their p:bldP entry, wipes whose
-filter contradicts their direction) and, as notes, rows
-or columns of three or more similar pictures/cards with unequal sizes or gaps.
-Deck-wide: scientific notation and recognizable citation formatting (not source accuracy). Exit code 1 if any problem is found.
-Nothing is written. Standard values live in the constants below; change them
-when Jack changes the standard (and update format.md).
+slide_builder.py cannot produce most of these defects; the audit is for decks edited by hand or by
+raw XML. It shares its rules with the builder: tokens.py (type scale, palette, grid), mathtext.py
+(what counts as math) and measure.py (rendered size).
+
+Problems (exit code 1):
+  sizes off the type scale, wrong tag/title size, title too long, autofit-shrunk text, grey text, fonts other
+  than Arial / Cambria Math; math typed as plain text; words, flat indices or mixed colours inside
+  equations; overlapping text/equations, equations past the right edge; tiny text in
+  images; stretched pictures; empty title; thin arrows; shapes or text over the edge or footer; animation targets, build entries and wipe
+  directions; XML that makes PowerPoint repair the file; citation format; one symbol typeset two ways.
+Notes: 12-14 pt text (check it is not meant to be read), colours off the palette, left edges that
+  nearly line up, text cramped against an equation, uneven picture/card series.
+
+--skip image-ocr | spacing | typed-math waives a heuristic check after you have looked at the case.
 """
+import collections
+import io
 import posixpath
 import re
 import shutil
@@ -27,25 +33,21 @@ from pathlib import Path
 _SKILL_DIR = str(Path(__file__).resolve().parent)
 if _SKILL_DIR not in sys.path:
     sys.path.insert(0, _SKILL_DIR)
+import mathtext  # noqa: E402
+import measure  # noqa: E402
 import tokens  # noqa: E402
 
 TAG_SZ, TITLE_SZ, MIN_BODY_SZ = tokens.TAG_SZ, tokens.TITLE_SZ, tokens.MIN_BODY_SZ
-MIN_NOTE_SZ, MAX_REMARK_SZ = tokens.MIN_NOTE_SZ, tokens.MAX_REMARK_SZ
+MIN_NOTE_SZ, SCALE_SZ, DISPLAY_SZ = tokens.MIN_NOTE_SZ, tokens.SCALE_SZ, tokens.DISPLAY_SZ
 MIN_IMG_HARD_PT, MIN_IMG_NOTE_PT = tokens.MIN_IMG_HARD_PT, tokens.MIN_IMG_NOTE_PT
 MIN_ARROW_W_EMU = tokens.MIN_ARROW_W_EMU
 SLIDE_W, EDGE = tokens.SLIDE_W, tokens.EDGE
-SKIPPABLE_CHECKS = ('image-ocr', 'spacing')
+SKIPPABLE_CHECKS = ('image-ocr', 'spacing', 'typed-math')
 FOOTER_Y = tokens.FOOTER_Y
 TITLE_MAX_CHARS = tokens.TITLE_MAX_CHARS
 FONTS_OK = {'Arial', 'Cambria Math'}
 SERIES_SIZE_TOL, SERIES_GAP_TOL = 0.03, 60000
 WIPE_FILTER = {'1': 'wipe(up)', '2': 'wipe(right)', '4': 'wipe(down)', '8': 'wipe(left)'}   # as PowerPoint saves Wipe From Top/Right/Bottom/Left              # series items: relative size spread, gap spread (EMU)
-MATH_CHARS = set('∫∑∂∇∝∞ΩΣΔℏħ𝜴𝑓𝒌𝑬𝒋𝒗θσλτ')   # math symbols typed as plain text = wrong, must be native equations
-TYPED_SUB_RE = re.compile(
-    r'(?<![A-Za-z0-9_/])[A-Za-zα-ωΑ-Ω]_[A-Za-z0-9]+(?![A-Za-z0-9_/])'
-    r'|(?<![A-Za-z0-9_.])(?:t2g|eg|EF|pz|px\+y)(?![A-Za-z0-9_.])'
-)
-
 A = '{http://schemas.openxmlformats.org/drawingml/2006/main}'
 P = '{http://schemas.openxmlformats.org/presentationml/2006/main}'
 MC = '{http://schemas.openxmlformats.org/markup-compatibility/2006}'
@@ -142,6 +144,27 @@ def eq_checks(root, n):
                     sc = st.find(M_NS + part)
                     if sc is not None and cb and col(sc) and col(sc) != cb:
                         out.append('equation %r: %s %r is #%s but its base is #%s (one colour per symbol)' % (label, part, mtext(sc), col(sc), cb))
+    return out
+
+
+def typed_math_in(el):
+    """(fragments, text) for each stretch of plain text in a shape. Equations and formatted sub/superscripts
+    split the text, so a properly set index is never read as a flat one."""
+    out = []
+    if el.tag == P + 'grpSp':
+        return out
+    for par in el.iter(A + 'p'):
+        buf = ''
+        for r in list(par) + [None]:
+            plain = r is not None and r.tag == A + 'r' and not int((r.find(A + 'rPr').get('baseline') or 0)
+                                                                   if r.find(A + 'rPr') is not None else 0)
+            if plain:
+                buf += r.findtext(A + 't') or ''
+                continue
+            bad = mathtext.typed_math(buf)
+            if bad:
+                out.append((bad, buf.strip()))
+            buf = ''
     return out
 
 
@@ -356,6 +379,24 @@ def series_notes(items):
     return notes
 
 
+def palette_notes(root):
+    hidden = {id(e) for fb in root.iter(MC + 'Fallback') for e in fb.iter()}
+    off = collections.Counter(c.get('val', '').upper() for c in root.iter(A + 'srgbClr') if id(c) not in hidden)
+    for ok in tokens.COLORS.values():
+        off.pop(ok, None)
+    return ['note: colours off the palette: %s (use tokens.COLORS unless the colour encodes data)'
+            % ', '.join('#' + c for c, _ in off.most_common(6))] if off else []
+
+
+def edge_notes(edges):
+    """Text boxes whose left edges nearly line up."""
+    out, xs = [], sorted(edges)
+    for (x1, n1), (x2, n2) in zip(xs, xs[1:]):
+        if 5000 < x2 - x1 < tokens.SNAP_EMU:
+            out.append('note: left edges of %r and %r differ by %.2f cm: align them' % (n1, n2, (x2 - x1) / 360000))
+    return out
+
+
 def audit(z, n, part, skip=()):
     problems, info = [], []
     raw = z.read(part)
@@ -365,7 +406,6 @@ def audit(z, n, part, skip=()):
         return ['XML broken'], ['slide XML is not well-formed (%s): do NOT open it in PowerPoint' % e]
     # Check mc:Choice/@Requires prefixes are declared in scope (undeclared prefix triggers PowerPoint repair)
     ns_stack, ns_cur = [], {}
-    import io
     for ev, val in ET.iterparse(io.BytesIO(raw), events=('start-ns', 'start', 'end')):
         if ev == 'start-ns':
             ns_cur[val[0]] = val[1]
@@ -381,7 +421,7 @@ def audit(z, n, part, skip=()):
         elif ev == 'end':
             ns_stack.pop()
     inh = Inherit(z, part)
-    seen, by_id, items = {}, {}, []
+    seen, by_id, items, edges = {}, {}, [], []
     for el, sid, name, nested in shapes(root):
         seen[sid] = seen.get(sid, 0) + 1
         by_id.setdefault(sid, el)
@@ -401,20 +441,14 @@ def audit(z, n, part, skip=()):
         chain = inh.chain(el)
         fit = el.find('./' + P + 'txBody/' + A + 'bodyPr/' + A + 'normAutofit')
         scale = int(fit.get('fontScale', 100000)) / 100000 if fit is not None else 1
-        small, greys = {}, {}
+        off, small, greys = {}, {}, {}
         for t, rpr, lvl in rs:
             szv = round(inh.prop(chain, rpr, lvl, 'sz') * scale)
             how = ('' if rpr is not None and rpr.get('sz') else ' (inherited)') + (' (autofit-shrunk)' if scale < 1 else '')
-            if is_tag and szv != TAG_SZ:
-                problems.append('tag is %s pt%s, standard %d pt: %r' % (szv / 100, how, TAG_SZ / 100, t))
-            elif is_title and szv != TITLE_SZ:
-                problems.append('title is %s pt%s, standard %d pt: %r' % (szv / 100, how, TITLE_SZ / 100, t[:30]))
-            elif not is_tag and not is_title and szv < MIN_NOTE_SZ:
-                problems.append('text %.1f pt%s (<%d) in %r: %r (too small even for a remark)' % (szv / 100, how, MIN_NOTE_SZ / 100, name, t[:30]))
-            elif not is_tag and not is_title and MAX_REMARK_SZ < szv < MIN_BODY_SZ and not how:
-                problems.append('text %.1f pt in %r: %r (dead zone 15-19 pt: use >=20 pt for body or 12-14 pt for remark)'
-                                % (szv / 100, name, t[:30]))
-            elif not is_tag and not is_title and szv < MIN_BODY_SZ:
+            want = TAG_SZ if is_tag else TITLE_SZ if is_title else None
+            if (szv != want) if want else (szv not in SCALE_SZ and szv < DISPLAY_SZ):
+                off.setdefault((szv, how), []).append(t)
+            elif not want and szv < MIN_BODY_SZ:
                 small.setdefault((szv, how), []).append(t)
             font = inh.font(_latin(rpr))
             if font and font not in FONTS_OK:
@@ -422,29 +456,42 @@ def audit(z, n, part, skip=()):
             grey = inh.grey(inh.prop(chain, rpr, lvl, 'fill'))
             if grey:
                 greys.setdefault(grey, []).append(t)
+        for (szv, how), ts in off.items():
+            kind = 'tag' if is_tag else 'title' if is_title else 'text'
+            rule = ('standard %d pt' % ((TAG_SZ if is_tag else TITLE_SZ) / 100) if is_tag or is_title else
+                    'too small even for a remark' if szv < MIN_NOTE_SZ else
+                    'off the type scale %s' % '/'.join('%g' % (v / 100) for v in SCALE_SZ))
+            problems.append('%s %.1f pt%s in %r: %r (%s)' % (kind, szv / 100, how, name, ''.join(ts)[:30], rule))
         for grey, ts in greys.items():
             problems.append('grey text %s in %r: %r (body is black; remarks are never grey)' % (grey, name, ''.join(ts)[:30]))
         for (szv, how), ts in small.items():
             info.append('note: %.1f pt%s text in %r: %r (fine for a remark; wrong if the audience is meant to read it)'
                         % (szv / 100, how, name, ''.join(ts)[:30]))
-        for r_ in el.iter(A + 'r'):                         # math symbols or underscore subscripts typed as plain text runs (not native equation)
-            rp_, t_ = r_.find(A + 'rPr'), r_.find(A + 't')
-            if t_ is not None and t_.text and ((set(t_.text) & MATH_CHARS) or TYPED_SUB_RE.search(t_.text)):
-                problems.append('math symbols typed as plain text in %r: %r (use a native equation, same as the other formulas)' % (name, t_.text[:30]))
+        if 'typed-math' not in skip:
+            for bad, line in typed_math_in(el):
+                problems.append('math typed as plain text in %r: %s in %r (write it as an equation)' % (name, ', '.join(map(repr, bad)), line[:40]))
         for mr_ in el.iter(M_NS + 'r'):                        # prose text (m:nor) embedded inside a native equation instead of an Arial text run
             if mr_.find(M_NS + 'rPr/' + M_NS + 'nor') is not None:
                 mt_ = ''.join(t.text or '' for t in mr_.iter(M_NS + 't')).strip()
                 if mt_:
                     problems.append('prose text inside equation in %r: %r (put words in Arial outside the equation)' % (name, mt_[:30]))
+        if not nested and key is not None and key[0] == 'title' and not rs and el.find('.//' + M_NS + 'oMath') is None:
+            problems.append('title is empty')
         if is_title:
             title = ''.join(r[0] for r in rs)
             info.append('title %r' % title)
             if len(title) > TITLE_MAX_CHARS:
                 problems.append('title may wrap to two lines (%d chars)' % len(title))
+        if rs and not nested and key is None:
+            edges.append((x, name))
         has_text = rs or any((t.text or '').strip() for t in el.iter(A + 't'))
         if not nested and y > 1400000 and not (x >= EDGE and x + w <= SLIDE_W - EDGE and y + h <= FOOTER_Y):
             if not has_text or x < 0 or x + w > SLIDE_W:       # a wide text box is fine; judge by what is visible
                 problems.append('%r touches the slide edge or the footer (x %d..%d, y..%d)' % (name, x, x + w, y + h))
+            elif el.find('./' + P + 'txBody') is not None:
+                _, iy, _, ih = ink_box(el, inh, box)
+                if iy + ih > FOOTER_Y + 36000:                 # 0.1 cm: the height is an estimate
+                    problems.append('text of %r runs into the footer' % name)
         if not nested and y > 1400000 and w > 0 and h > 0:
             if el.tag == P + 'pic':
                 items.append(('pic', name, x, y, w, h))
@@ -459,9 +506,12 @@ def audit(z, n, part, skip=()):
         if 'val' in jc_.attrib or (M_NS + 'val') not in jc_.attrib:
             problems.append('m:jc missing m:val namespace prefix (PowerPoint may repair)')
     info += series_notes(items)
-    problems += arrow_line_checks(root)
+    info += palette_notes(root) + edge_notes(edges)
+    problems += arrow_line_checks(root) + stretched_pictures(z, part, root, inh)
     if 'spacing' not in skip:
-        problems += eq_overlap_checks(root, inh)
+        overlaps, cramped = eq_overlap_checks(root, inh)
+        problems += overlaps
+        info += cramped
     if 'image-ocr' not in skip:
         img_problems, img_notes = image_text_checks(z, part, root, inh)
         problems += img_problems
@@ -567,7 +617,7 @@ def citation_issues(par):
 
 def consistency(z, parts):
     """Same symbol, same typesetting on every slide: scripts (sup/sub) and bold/italic variants."""
-    scripts, styles, spelled, marks = {}, {}, [], {}
+    scripts, styles, marks = {}, {}, {}
     citations = []
     for n, part in enumerate(parts, 1):
         try:
@@ -601,16 +651,15 @@ def consistency(z, parts):
             e = el.find(M_NS + 'e'); sb = el.find(M_NS + 'sub')
             if e is not None and sb is not None and len(mtext(e)) <= 2 and len(mtext(sb)) == 1:
                 marks.setdefault((mtext(e), mtext(sb)), {}).setdefault('bare', set()).add(n)
+        emphasised = {id(r) for om in root.iter(M_NS + 'oMath') for r in om.iter(M_NS + 'r')
+                      if all(q.find(A + 'rPr') is not None and q.find(A + 'rPr').get('b') == '1' for q in om.iter(M_NS + 'r'))}
         for r in root.iter(M_NS + 'r'):                      # bold/italic variants of single letters
+            if id(r) in emphasised:                          # a whole equation set bold inside a bold sentence
+                continue
             t = mtext(r)
             if len(t) == 1 and t.isalpha():
                 sty = r.find(M_NS + 'rPr/' + M_NS + 'sty')
                 styles.setdefault(t, {}).setdefault(sty.get(M_NS + 'val') if sty is not None else 'italic', set()).add(n)
-        for t in root.iter(A + 't'):                         # spelled-out symbols
-            if id(t) in hidden:
-                continue
-            for w in re.findall(r'\b(hbar|tau|omega|sigma|Omega|epsilon)\b', t.text or ''):
-                spelled.append((n, w))
     problems, notes = [], []
     for (base, script), kinds in sorted(scripts.items()):
         k = {x: v for x, v in kinds.items() if x in ('sup', 'sub')}
@@ -628,8 +677,6 @@ def consistency(z, parts):
         if len(v) > 1 and 'bi' in v:
             notes.append('letter %s: bold-italic on slide(s) %s, other style on slide(s) %s (fine for vector vs scalar, else unify)'
                          % (t, sorted(v['bi']), sorted(set().union(*[x for k, x in v.items() if k != 'bi']))))
-    for n, w in spelled:
-        problems.append('slide %d spells the symbol out as "%s": use the Greek letter / native symbol' % (n, w))
     return problems + citations, notes
 
 
@@ -650,101 +697,121 @@ def arrow_line_checks(root):
             if w < MIN_ARROW_W_EMU:
                 cnv = el.find('.//' + P + 'cNvPr')
                 name = cnv.get('name', '?') if cnv is not None else '?'
-                problems.append('arrow %r line width %.2f pt (< 1.5 pt; use diagram_builder.append_arrow)'
+                problems.append('arrow %r line width %.2f pt (< 1.5 pt; use Slide.arrow)'
                                 % (name, w / 12700.0))
     return problems
 
 
-def _est_omath_chars(el):
-    """Estimate horizontal character width of an OMML node, counting stacked fractions by max(num, den)."""
-    tag = el.tag
-    if tag == M_NS + 't':
-        return len(el.text or '')
-    if tag == M_NS + 'f':
-        num = el.find(M_NS + 'num')
-        den = el.find(M_NS + 'den')
-        return max(_est_omath_chars(num) if num is not None else 0,
-                   _est_omath_chars(den) if den is not None else 0)
-    if tag in (M_NS + 'sub', M_NS + 'sup'):
-        return 0.65 * sum(_est_omath_chars(ch) for ch in el)
-    return sum(_est_omath_chars(ch) for ch in el)
+A14_M = '{http://schemas.microsoft.com/office/drawing/2010/main}m'
 
 
-def _est_omath_height_mult(el):
-    """Recursively estimate OMML vertical height as a multiple of font size."""
-    tag = el.tag
-    if tag == M_NS + 't':
-        return 1.3
-    if tag == M_NS + 'f':
-        num = el.find(M_NS + 'num')
-        den = el.find(M_NS + 'den')
-        hn = _est_omath_height_mult(num) if num is not None else 1.0
-        hd = _est_omath_height_mult(den) if den is not None else 1.0
-        return 0.85 * hn + 0.85 * hd + 0.25
-    if tag == M_NS + 'nary':
-        nary_pr = el.find(M_NS + 'naryPr')
-        lim_el = nary_pr.find(M_NS + 'limLoc') if nary_pr is not None else None
-        lim_loc = (lim_el.get(M_NS + 'val') or lim_el.get('val')) if lim_el is not None else 'undOvr'
-        e = el.find(M_NS + 'e')
-        he = _est_omath_height_mult(e) if e is not None else 1.3
-        if lim_loc == 'subSup':
-            return max(2.2, he)
-        return max(3.0, he + 0.4)
-    if tag in (M_NS + 'sSub', M_NS + 'sSup', M_NS + 'sSubSup'):
-        e = el.find(M_NS + 'e')
-        return (_est_omath_height_mult(e) if e is not None else 1.3) + 0.25
-    if tag == M_NS + 'd':
-        inner = max((_est_omath_height_mult(ch) for ch in el if ch.tag != M_NS + 'dPr'), default=1.3)
-        return inner + 0.15 if inner > 1.6 else inner
-    return max((_est_omath_height_mult(ch) for ch in el), default=1.3)
+def ink_box(el, inh, box):
+    """Estimated area the text of a shape really covers; its frame is often much larger."""
+    x, y, w, h = box
+    chain, tx = inh.chain(el), el.find('./' + P + 'txBody')
+    bp = tx.find(A + 'bodyPr')
+    left, top, right, bottom = (int(bp.get(k, d)) for k, d in (('lIns', 91440), ('tIns', 45720), ('rIns', 91440), ('bIns', 45720)))
+    free = max(w - left - right, 1)
+    if bp.get('wrap') == 'none':
+        free = float('inf')
+    wide = high = 0.0
+    align = 'l'
+    for par in tx.findall(A + 'p'):
+        ppr = par.find(A + 'pPr')
+        align = ppr.get('algn', align) if ppr is not None else align
+        lvl = int(ppr.get('lvl', 0)) if ppr is not None else 0
+        atoms, size = [], None
+        for r in par:
+            if r.tag == A + 'r':
+                rp = r.find(A + 'rPr')
+                size = max(size or 0, inh.prop(chain, rp, lvl, 'sz') / 100)
+                kind = 'bold' if rp is not None and rp.get('b') == '1' else 'text'
+                atoms += [(measure.text_em(t, kind), measure.LINE, t.isspace(), t) for t in re.findall(r'\s+|\S+', r.findtext(A + 't') or '')]
+            elif r.tag == A14_M:
+                rp = r.find('.//' + A + 'rPr')
+                size = max(size or 0, int(rp.get('sz', 2000)) / 100 if rp is not None else 20)
+                atoms += [(measure.omath_em(o), measure.omath_height(o), False, '') for o in r.iter(M_NS + 'oMath')]
+        size = size or 18
+        em = size * tokens.EMU_PER_PT
+        stacked = [o for mp in par.iter(M_NS + 'oMathPara') for o in mp.findall(M_NS + 'oMath')]
+        if len(stacked) > 1:                          # one line per equation
+            lines = [measure.omath_height(o) for o in stacked]
+            wide = max([wide] + [measure.omath_em(o) * em for o in stacked])
+        else:
+            lines, _ = measure.wrap(atoms, free / em)
+            natural = sum(t[0] for t in atoms) * em
+            wide = max(wide, natural if len(lines) == 1 else free)
+        high += sum(lines) * em
+    anchor = bp.get('anchor', 't')
+    ix = x + (left if align in ('l', 'just') else w - right - wide if align == 'r' else left + (w - left - right - wide) / 2)
+    iy = y + (top if anchor == 't' else h - bottom - high if anchor == 'b' else top + (h - top - bottom - high) / 2)
+    return int(ix), int(iy), int(wide), int(high)
 
 
 def eq_overlap_checks(root, inh):
-    """Flag overlapping sibling Equation/MixedText boxes and equations overflowing the right margin."""
-    problems, boxes = [], []
+    """Flag overlapping sibling text/equation boxes and equations overflowing the right margin."""
+    problems, notes, boxes = [], [], []
+    # shapes that leave the slide during the talk may share a place with their successor
+    changing = {t.get('spid') for c in root.iter(P + 'cTn') if c.get('presetClass') == 'exit' for t in c.iter(P + 'spTgt')}
     for el, sid, name, nested in shapes(root):
         if nested or el.tag != P + 'sp':
             continue
         is_eq = el.find('.//' + M_NS + 'oMath') is not None
-        if not (is_eq or name.startswith('MixedText')):
+        nv = el.find('./' + P + 'nvSpPr/' + P + 'cNvSpPr')
+        if not is_eq and not (nv is not None and nv.get('txBox') == '1'
+                              and any((t.text or '').strip() for t in el.iter(A + 't'))):
+            continue
+        if sid in changing:
             continue
         b = inh.xfrm(el)
         if b is None:
             continue
-        x, y, w, h = b
-        eff_h = h
-        if is_eq:
-            rpr = el.find('.//' + A + 'rPr')
-            sz_pt = int(rpr.get('sz', '2000')) / 100.0 if (rpr is not None and rpr.get('sz')) else 20.0
-            # Recursively estimate rendered OMML height (fractions, nary limits, nested scripts)
-            mult = max((_est_omath_height_mult(om) for om in el.iter(M_NS + 'oMath')), default=1.3)
-            if mult > 1.5:
-                eff_h = max(h, int(round(sz_pt * mult * 12700.0)))
-            # Conservative horizontal estimate for wrap="none" equation text (em ~ 0.56 * sz)
-            body_pr = el.find('./' + P + 'txBody/' + A + 'bodyPr')
-            if body_pr is not None and body_pr.get('wrap') == 'none':
-                omath = el.find('.//' + M_NS + 'oMath')
-                est_chars = _est_omath_chars(omath) if omath is not None else 0
-                txt = ''.join(t.text or '' for t in el.iter(M_NS + 't'))
-                est_w = est_chars * sz_pt * 0.56 * 12700.0
-                if x + est_w > SLIDE_W - EDGE:
-                    problems.append('equation %r may overflow the right edge (est. %.1f cm wide): %r'
-                                    % (name, est_w / 360000.0, txt[:32]))
-        boxes.append((name, x, y, w, eff_h))
+        ink = ink_box(el, inh, b)
+        if is_eq and ink[0] + 0.9 * ink[2] > SLIDE_W - EDGE:       # the width is an estimate
+            problems.append('equation %r may overflow the right edge (est. %.1f cm wide): %r'
+                            % (name, ink[2] / 360000.0, ''.join(t.text or '' for t in el.iter(M_NS + 't'))[:32]))
+        boxes.append((name, *ink, is_eq))
     for i in range(len(boxes)):
-        n1, x1, y1, w1, h1 = boxes[i]
+        n1, x1, y1, w1, h1, eq1 = boxes[i]
         for j in range(i + 1, len(boxes)):
-            n2, x2, y2, w2, h2 = boxes[j]
+            n2, x2, y2, w2, h2, eq2 = boxes[j]
             ox = min(x1 + w1, x2 + w2) - max(x1, x2)
             oy = min(y1 + h1, y2 + h2) - max(y1, y2)
-            if ox > 60000 and oy > 60000:
+            if ox > 60000 and oy > 40000:
                 problems.append('overlapping boxes %r and %r (overlap %.2f x %.2f cm)'
                                 % (n1, n2, ox / 360000.0, oy / 360000.0))
-            elif ox > 60000:
+            elif ox > 60000 and (eq1 or eq2):       # a heading may sit close to its own line of text
                 gap_y = max(y1, y2) - min(y1 + h1, y2 + h2)
                 if gap_y < tokens.MIN_GAP_EMU:
-                    problems.append('cramped boxes %r and %r (vertical gap %.2f cm < %.2f cm min)'
-                                    % (n1, n2, gap_y / 360000.0, tokens.MIN_GAP_EMU / 360000.0))
+                    notes.append('note: cramped boxes %r and %r (about %.2f cm apart)' % (n1, n2, max(gap_y, 0) / 360000.0))
+    return problems, notes
+
+
+def _media(z, slide_part):
+    """{relationship id: package part} of a slide."""
+    rels = posixpath.join(posixpath.dirname(slide_part), '_rels', posixpath.basename(slide_part) + '.rels')
+    if rels not in z.namelist():
+        return {}
+    return {r.get('Id'): posixpath.normpath(posixpath.join(posixpath.dirname(slide_part), r.get('Target', '')))
+            for r in ET.fromstring(z.read(rels))}
+
+
+def stretched_pictures(z, slide_part, root, inh):
+    """Raster pictures whose placed shape differs from their (cropped) own aspect ratio."""
+    from PIL import Image
+    media, problems = _media(z, slide_part), []
+    for el, _, name, _ in shapes(root):
+        blip, box = el.find('./' + P + 'blipFill/' + A + 'blip'), inh.xfrm(el)
+        part = media.get(blip.get('{http://schemas.openxmlformats.org/officeDocument/2006/relationships}embed')) if blip is not None else None
+        if part not in z.namelist() or not part.lower().endswith(('.png', '.jpg', '.jpeg')) or not box or not box[3]:
+            continue
+        with Image.open(io.BytesIO(z.read(part))) as im:
+            iw, ih = im.size
+        crop = el.find('./' + P + 'blipFill/' + A + 'srcRect')
+        l, t, r, b = (int(crop.get(k, 0)) / 1e5 if crop is not None else 0 for k in 'ltrb')
+        off = (box[2] / box[3]) / (iw * (1 - l - r) / (ih * (1 - t - b))) - 1
+        if abs(off) > 0.03:
+            problems.append('picture %r is stretched (width/height %+.0f%%)' % (name, off * 100))
     return problems
 
 
@@ -757,14 +824,7 @@ def image_text_checks(z, slide_part, root, inh):
         from PIL import Image
     except ImportError:
         return [], []
-    rels_part = posixpath.join(posixpath.dirname(slide_part), '_rels', posixpath.basename(slide_part) + '.rels')
-    if rels_part not in z.namelist():
-        return [], []
-    rmap = {}
-    for rel in ET.fromstring(z.read(rels_part)):
-        rid, tgt = rel.get('Id'), rel.get('Target', '')
-        if rid and tgt:
-            rmap[rid] = posixpath.normpath(posixpath.join(posixpath.dirname(slide_part), tgt))
+    rmap = _media(z, slide_part)
     r_embed = '{http://schemas.openxmlformats.org/officeDocument/2006/relationships}embed'
     problems, notes = [], []
     for el, sid, name, nested in shapes(root):
@@ -846,6 +906,18 @@ def image_text_checks(z, slide_part, root, inh):
     return problems, notes
 
 
+def audit_file(path, wanted=None, skip=()):
+    """({slide number: (info, problems)}, deck-wide problems, deck-wide notes)."""
+    with zipfile.ZipFile(path) as z:
+        parts = slide_parts(z)
+        wanted = list(wanted or range(1, len(parts) + 1))
+        missing = [n for n in wanted if not 1 <= n <= len(parts)]
+        if missing:
+            raise ValueError('no slide %s: the deck has %d slides' % (', '.join(map(str, missing)), len(parts)))
+        slides = {n: audit(z, n, parts[n - 1], skip=set(skip)) for n in wanted}
+        return (slides, *consistency(z, parts))
+
+
 def main():
     import argparse
     ap = argparse.ArgumentParser(add_help=False)
@@ -855,21 +927,16 @@ def main():
     a = ap.parse_args()
     if not a.deck:
         sys.exit(__doc__)
-    z = zipfile.ZipFile(a.deck)
-    parts = slide_parts(z)
-    wanted = a.slides or list(range(1, len(parts) + 1))
-    missing = [n for n in wanted if not 1 <= n <= len(parts)]
-    if missing:
-        sys.exit('no slide %s: the deck has %d slides' % (', '.join(map(str, missing)), len(parts)))
-    skip = set(a.skip)
+    try:
+        slides, cp, cn = audit_file(a.deck, a.slides, a.skip)
+    except ValueError as e:
+        sys.exit(str(e))
     bad = 0
-    for n in wanted:
-        info, problems = audit(z, n, parts[n - 1], skip=skip)
+    for n, (info, problems) in slides.items():
         print('slide %d: %s' % (n, '; '.join(info)))
         for p in problems:
             print('   !! ' + p)
         bad += len(problems)
-    cp, cn = consistency(z, parts)
     print('\ndeck-wide consistency of scientific notation and citations:')
     for p_ in cp:
         print('   !! ' + p_)
@@ -880,4 +947,5 @@ def main():
     sys.exit(1 if bad else 0)
 
 
-main()
+if __name__ == '__main__':
+    main()

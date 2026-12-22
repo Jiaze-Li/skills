@@ -8,26 +8,29 @@ Use the chosen slide message, representation and speaking sequence, not a fixed 
 Use `deck_install.py apply` for every write to an existing deck; `DIR` is a new directory in the scratchpad, one per deck; keep every intermediate file (builds, one-slide copies, renders) inside it.
 
 `python3 ~/.claude/skills/research-presenter/deck_install.py apply DECK.pptx --script EDIT.py --work DIR --slide N`
-where `EDIT.py` takes `SRC DST [args...]` (add `-- ARGS...` to forward extra flags). In one command, `apply` saves and closes the deck if open (never another one), backs it up into `DIR`, runs `EDIT.py` against that backup, runs `audit_deck.py` on changed slides (`--skip image-ocr` / `--skip spacing` waives only those named heuristic checks; XML hard rules always run), atomically replaces `DECK`, reopens on slide N (`--no-reopen` skips reopening), and deletes `DIR` (`--keep-work` retains it). For complex layouts that need Quick Look visual inspection before installing, run `EDIT.py` against a read-only scratch copy first (leaving PowerPoint open), inspect the renders, then run `apply` once confirmed.
+where `EDIT.py` takes `SRC DST [args...]` (add `-- ARGS...` to forward extra flags). In one command, `apply` saves and closes the deck if open (never another one), backs it up into `DIR`, runs `EDIT.py` against that backup, runs the audit on changed slides and refuses only problems the edit introduces (`--skip image-ocr`, `spacing` or `typed-math` waives that heuristic check; the other rules always run), atomically replaces `DECK`, reopens on slide N (`--no-reopen` skips reopening), and deletes `DIR` (`--keep-work` retains it). For complex layouts that need Quick Look visual inspection before installing, run `EDIT.py` against a read-only scratch copy first (leaving PowerPoint open), inspect the renders, then run `apply` once confirmed.
 
 If a OneDrive deck is refused because its account is not registered, show Jack the reported URL and the local folder, and add the pair to the account file named in the message only after he confirms it; never guess it.
 
 Exit code 2 means the file is installed but reopening or navigation is unconfirmed (`DIR` is kept): check and say so. On any failure or audit refusal, `DIR` and its backup are kept so retrying with the same `--work` is safe and idempotent; do not make further copies of the deck. If the script cannot run, keep the same guarantees by hand or do not write the deck.
 
 **Doing the edit**
-- python-pptx does not see shapes inside `mc:AlternateContent` (native equations); use lxml or raw XML and write the zip back with every other part unchanged. A deck opened and saved by python-pptx keeps them.
-- New shapes go last in the shape tree (earlier ones hide under later filled boxes).
-- Native equations: `equation_builder.py` builds them (`mc:AlternateContent`, `a14:m` Choice + Fallback, explicit size/colour); its API is in `python3 equation_builder.py`. Pitfalls: pass plain Greek (`ω`), not math-alphanumeric (`𝜔`, renders blank in Mac Cambria Math; rejected); a bare string is math italic, so wrap operators, numbers and word labels (OH, eff, BZ) in `op()` (upright) or `text_run()` (prose); several lines are separate positional arguments (`line1, line2`, not `[line1, line2]`); `patch_slide_in_pptx` refuses an existing `dst`. Use `append_mixed_to_slide_xml` (`prose()` + `[nodes]`) when mixing Arial text and inline equations; no helper replaces an existing equation.
+- **Content goes through `slide_builder.py`** (API: `python3 slide_builder.py`, layouts: `python3 layouts.py`, markup: `python3 mathtext.py`). Pick a style and write markup; sizes, fonts, colours, equation XML and shape ids are handled, and what does not fit is refused. Never write text or equation XML by hand to get around a refusal. All other parts of the deck, its equations and its animations are kept.
   ```python
   import sys; sys.path.insert(0, "/Users/jack/.claude/skills/research-presenter")  # or active skill dir
-  import equation_builder as eb, animation_builder as ab
-  line = [eb.subsup("E", "y", eb.group(eb.op("3"), "ω")), eb.op(" ∝ "), eb.integral(eb.sub("Ω", "n", color="E97132"), lower=eb.op("BZ"))]
-  def mutate(xml):  # bytes in, bytes out
-      xml, sid = eb.append_equation_to_slide_xml(xml, line, x=800000, y=2200000, cx=8000000, cy=1000000, size_pt=24)
-      return ab.set_timing(xml, ab.Sequence().click(ab.wipe(sid, "down")))  # replace=True rebuilds an existing sequence
-  eb.patch_slide_in_pptx(src, dst, slide_number, mutate)  # 1-based slide number
+  import animation_builder as ab, layouts
+  from slide_builder import Deck
+  deck = Deck(src)
+  s = deck.new_slide("02 / THEORY", "Orbital Berry curvature sets the Hall response", after=4)
+  ids = layouts.derivation(s, [
+      (r"$\sigma_{OH}=\frac{e}{\hbar}\sum_n\int\frac{d^3k}{(2\pi)^3}f_{nk}\Omega_n(k)$", "Sum over occupied bands"),
+      (r"$f=f_0+f^{(1)}$", "The field $E_x$ shifts the occupation")],
+      key="Close bands give a large response")
+  s.animate(ab.Sequence().click(*[[ab.wipe(i) for i in row] for row in ids["steps"]]).click([ab.fade(i) for i in ids["key"]]))
+  deck.save(dst)
   ```
-- Shapes/arrows/labels: `diagram_builder.py` (API: `python3 diagram_builder.py`) enforces `tokens.py` bounds (line width, role sizes, `stack_vertical()`); use it for native drawings instead of hand-written XML.
+- Changing existing content: edit the runs in place; python-pptx does not see shapes inside `mc:AlternateContent` (native equations), so reach them through lxml (`deck.slide(n).root`). To replace an equation, remove its `mc:AlternateContent` and add the new one with `text()`, then rebuild its animation. New shapes go last in the shape tree (earlier ones hide under later filled boxes).
+- A structure the markup lacks: add it to `mathtext.py` (nodes: `python3 equation_builder.py`), so there stays one way to write an equation.
 - Animation: `animation_builder.py` (API: `python3 animation_builder.py`) writes the whole `p:timing` from logical clicks; check the result with its `summarize()` and the audit. choreography.md lists what it does not cover.
 - **EMF:** PowerPoint for Mac (16.115.2) draws Windows-made vector EMF (Origin) only partly, while Quick Look and PowerPoint Online show it fully. Do not paste such EMF: render it with `qlmanage -t -s 4000`, crop the white margin, insert the PNG, keep the original untouched. Check every paper figure for this.
 - Replace text by exact match and assert the match count first.
@@ -40,7 +43,7 @@ Exit code 2 means the file is installed but reopening or navigation is unconfirm
 After an animation target is deleted in PowerPoint (e.g. he replaces the = sign), its click disappears and the effects merge into the previous click: re-read the click structure and rebuild.
 
 ## 2. Audit and visual inspection
-- `python3 ~/.claude/skills/research-presenter/audit_deck.py DECK.pptx N` (also run automatically by `deck_install.py apply` on changed slides). Review its output and fix real defects; document justified exceptions and false positives. Its docstring lists the checks. A clean audit is not proof of a valid or effective presentation.
+- `python3 ~/.claude/skills/research-presenter/audit_deck.py DECK.pptx N` (also run automatically by `deck_install.py apply` on changed slides). Review its output and fix real defects; document justified exceptions and false positives. Its docstring lists the checks. Problems in Jack's own text are for the report, not for silent correction. A clean audit is not proof of a valid or effective presentation.
 - Blind spots: curve/axis line widths inside raster images, semantic alignment of callouts/arrows to features, and series judged by image extents rather than visible edges.
 - For a new deck or restructure, inspect the whole deck; for a local edit use the affected slides and the script's deck-wide notation check. Report relevant unrelated problems rather than silently changing hand-edited slides. Slide numbers follow presentation order. The script assumes template coordinates; on a nonstandard template interpret its results cautiously.
 - **Look without taking the desktop:** save a one-slide copy in the scratchpad and run `qlmanage -t -s 1400 -o <dir> copy.pptx` (macOS Quick Look, no window). Use it as a preliminary layout preview only: it can flatten native equations, misplace symbols, omit or differently render shapes, and show EMF that PowerPoint for Mac may drop. When renders disagree, the target PowerPoint version's actual rendering is authoritative; do not change the deck solely to fix a Quick Look artifact. Use actual PowerPoint editing-view screenshots when available without disruptive inspection, including the normal review handoff; otherwise flag suspicious rendering as unverified. Do not repeatedly take over the user's desktop to inspect slides.
