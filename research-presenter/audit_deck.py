@@ -34,6 +34,7 @@ MIN_NOTE_SZ, MAX_REMARK_SZ = tokens.MIN_NOTE_SZ, tokens.MAX_REMARK_SZ
 MIN_IMG_HARD_PT, MIN_IMG_NOTE_PT = tokens.MIN_IMG_HARD_PT, tokens.MIN_IMG_NOTE_PT
 MIN_ARROW_W_EMU = tokens.MIN_ARROW_W_EMU
 SLIDE_W, EDGE = tokens.SLIDE_W, tokens.EDGE
+SKIPPABLE_CHECKS = ('image-ocr', 'spacing')
 FOOTER_Y = tokens.FOOTER_Y
 TITLE_MAX_CHARS = tokens.TITLE_MAX_CHARS
 FONTS_OK = {'Arial', 'Cambria Math'}
@@ -355,7 +356,7 @@ def series_notes(items):
     return notes
 
 
-def audit(z, n, part):
+def audit(z, n, part, skip=()):
     problems, info = [], []
     raw = z.read(part)
     try:
@@ -459,10 +460,12 @@ def audit(z, n, part):
             problems.append('m:jc missing m:val namespace prefix (PowerPoint may repair)')
     info += series_notes(items)
     problems += arrow_line_checks(root)
-    problems += eq_overlap_checks(root, inh)
-    img_problems, img_notes = image_text_checks(z, part, root, inh)
-    problems += img_problems
-    info += img_notes
+    if 'spacing' not in skip:
+        problems += eq_overlap_checks(root, inh)
+    if 'image-ocr' not in skip:
+        img_problems, img_notes = image_text_checks(z, part, root, inh)
+        problems += img_problems
+        info += img_notes
     # animation
     tm = root.find(P + 'timing')
     clicks = 0
@@ -844,17 +847,24 @@ def image_text_checks(z, slide_part, root, inh):
 
 
 def main():
-    if len(sys.argv) < 2:
+    import argparse
+    ap = argparse.ArgumentParser(add_help=False)
+    ap.add_argument('--skip', action='append', choices=SKIPPABLE_CHECKS, default=[])
+    ap.add_argument('deck', nargs='?')
+    ap.add_argument('slides', nargs='*', type=int)
+    a = ap.parse_args()
+    if not a.deck:
         sys.exit(__doc__)
-    z = zipfile.ZipFile(sys.argv[1])
+    z = zipfile.ZipFile(a.deck)
     parts = slide_parts(z)
-    wanted = [int(a) for a in sys.argv[2:]] or list(range(1, len(parts) + 1))
+    wanted = a.slides or list(range(1, len(parts) + 1))
     missing = [n for n in wanted if not 1 <= n <= len(parts)]
     if missing:
         sys.exit('no slide %s: the deck has %d slides' % (', '.join(map(str, missing)), len(parts)))
+    skip = set(a.skip)
     bad = 0
     for n in wanted:
-        info, problems = audit(z, n, parts[n - 1])
+        info, problems = audit(z, n, parts[n - 1], skip=skip)
         print('slide %d: %s' % (n, '; '.join(info)))
         for p in problems:
             print('   !! ' + p)
