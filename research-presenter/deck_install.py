@@ -2,19 +2,15 @@
 """Safe edit cycle for a deck that may be open in PowerPoint for Mac.
 
 usage:
-  python3 deck_install.py begin   DECK.pptx --work DIR
-  python3 deck_install.py install DECK.pptx NEW.pptx --work DIR [--slide N | --no-reopen]
-  python3 deck_install.py finish  DECK.pptx --work DIR
+  python3 deck_install.py apply  DECK.pptx --script EDIT.py --work DIR [--slide N | --no-reopen] [--force] [--keep-work] [-- ARGS...]
+  python3 deck_install.py finish DECK.pptx --work DIR
 
-begin    closes this deck (saving) if it is open, then backs up the saved file into DIR.
-         Build the edited file from that backup, never from an older copy. After an earlier
-         install it also lists the package parts that changed since then.
-install  atomically replaces DECK with NEW only if DECK is closed and unchanged since
-         begin, waits, reopens it and goes to slide N. Each begin allows one install.
-         To roll back, run begin again and install the earlier backup. A confirmed write
-         deletes NEW (if it is inside DIR) and every backup except the one from this begin.
-finish   run at delivery: deletes DIR with everything in it, backup included, so the deck
-         is the only copy left. Refuses while a file inside DIR is open in PowerPoint.
+apply    closes this deck (saving) if it is open, backs up the saved file into DIR, runs
+         EDIT.py BACKUP CANDIDATE [ARGS...], runs audit_deck.py on changed slides, atomically
+         replaces DECK, waits, reopens on slide N, and deletes DIR. Keeps DIR on any error
+         or exit code 2 so retries are safe.
+finish   deletes DIR with everything in it, backup included (for --keep-work or after an
+         error / exit 2 is settled). Refuses while a file inside DIR is open in PowerPoint.
 
 The last check and the replacement are separate steps, so a write by someone else in the
 instant between them (for example a OneDrive sync) cannot be ruled out; the backup stays.
@@ -420,41 +416,82 @@ def install(deck, new, work, ppt, slide=1, reopen=True, settle=SETTLE_BEFORE_OPE
     return None
 
 
+def apply(deck, script, work, ppt, slide=1, reopen=True,
+          settle_close=SETTLE_AFTER_CLOSE, settle_open=SETTLE_BEFORE_OPEN,
+          timeout=OPEN_TIMEOUT, force=False, keep_work=False, script_args=()):
+    """Run begin -> edit script -> install (with audit gate) -> finish in one call.
+
+    Returns (warning, script_stdout). Keeps work directory on any error or unconfirmed reopen.
+    """
+    script = Path(script).resolve()
+    if not script.is_file():
+        raise Refused('no such script: %s' % script)
+    deck_path, work_path = _resolve(deck, work)
+    _check_work(deck_path, work_path)
+    backup, _ = begin(deck_path, work_path, ppt, settle=settle_close)
+    new = work_path / ('%s.candidate.pptx' % deck_path.stem)
+    if new.exists():
+        new.unlink()
+    res = subprocess.run(
+        [sys.executable, str(script), str(backup), str(new), *script_args],
+        capture_output=True, text=True, timeout=300,
+    )
+    if res.returncode != 0:
+        detail = (res.stdout + '\n' + res.stderr).strip()
+        raise Refused('edit script failed (exit %d)%s' % (res.returncode, (':\n' + detail) if detail else ''))
+    if not new.is_file():
+        raise Refused('edit script did not create %s' % new)
+    warning = install(deck_path, new, work_path, ppt, slide=slide, reopen=reopen,
+                      settle=settle_open, timeout=timeout, force=force)
+    if warning is None and not keep_work:
+        finish(deck_path, work_path, ppt)
+    return warning, res.stdout.strip()
+
+
 def main(argv=None, ppt=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest='cmd', required=True)
-    for cmd in ('begin', 'install', 'finish'):
+    for cmd in ('apply', 'finish'):
         p = sub.add_parser(cmd)
         p.add_argument('deck')
-        if cmd == 'install':
-            p.add_argument('new')
+        p.add_argument('--work', required=True)
+        if cmd == 'apply':
+            p.add_argument('--script', required=True, help='Python script taking SRC DST [ARGS...]')
             p.add_argument('--force', action='store_true', help='skip audit_deck.py gate on changed slides')
+            p.add_argument('--keep-work', action='store_true', help='keep DIR after a confirmed install')
             how = p.add_mutually_exclusive_group()
             how.add_argument('--slide', type=int, default=1)
             how.add_argument('--no-reopen', action='store_true')
-        p.add_argument('--work', required=True)
-    a = ap.parse_args(argv)
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    if '--' in raw_argv:
+        sep = raw_argv.index('--')
+        raw_argv, extra_args = raw_argv[:sep], raw_argv[sep + 1:]
+    else:
+        extra_args = []
+    a = ap.parse_args(raw_argv)
+    if extra_args and a.cmd != 'apply':
+        ap.error('extra arguments after -- are only supported with apply')
     ppt = ppt or PowerPoint()
     try:
-        if a.cmd == 'begin':
-            backup, was_open = begin(a.deck, a.work, ppt)
-            print('deck %s; backup: %s' % ('was open: saved and closed' if was_open else 'was not open', backup))
-            changed = changed_since_install(a.deck, a.work)
-            if changed is not None:
-                print('changed since the last install: %s' % (', '.join(changed) or 'nothing'))
-            return 0
         if a.cmd == 'finish':
             finish(a.deck, a.work, ppt)
             print('work directory deleted')
             return 0
-        warning = install(a.deck, a.new, a.work, ppt, slide=a.slide, reopen=not a.no_reopen, force=a.force)
+        warning, script_out = apply(
+            a.deck, a.script, a.work, ppt,
+            slide=a.slide, reopen=not a.no_reopen,
+            force=a.force, keep_work=a.keep_work, script_args=extra_args,
+        )
     except (Refused, subprocess.TimeoutExpired) as e:
         print('REFUSED: %s' % e, file=sys.stderr)
         return 1
+    if script_out:
+        print(script_out)
     if warning:
-        print('installed, but NOT confirmed in PowerPoint: %s' % warning)
+        print('installed, but NOT confirmed in PowerPoint (work directory kept): %s' % warning)
         return 2
-    print('installed' + ('' if a.no_reopen else '; reopened on slide %d' % a.slide))
+    print('installed' + ('' if a.no_reopen else '; reopened on slide %d' % a.slide)
+          + ('; work directory kept' if a.keep_work else '; work directory deleted'))
     return 0
 
 
