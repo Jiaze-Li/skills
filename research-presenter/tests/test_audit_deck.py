@@ -7,7 +7,9 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+import audit_deck  # noqa: E402
 import equation_builder as eb  # noqa: E402
+from slide_xml import equation  # noqa: E402
 
 
 def box(sid, text, rpr='sz="2000"', y=2000000, lst='', fit='', x=500000, cx=3000000):
@@ -15,6 +17,13 @@ def box(sid, text, rpr='sz="2000"', y=2000000, lst='', fit='', x=500000, cx=3000
             '<p:spPr><a:xfrm><a:off x="%d" y="%d"/><a:ext cx="%d" cy="500000"/></a:xfrm></p:spPr>'
             '<p:txBody><a:bodyPr>%s</a:bodyPr><a:lstStyle>%s</a:lstStyle><a:p><a:r><a:rPr %s/><a:t>%s</a:t></a:r></a:p></p:txBody></p:sp>'
             % (sid, sid, x, y, cx, fit, lst, rpr, text))
+
+
+def add_text(xml, text, x, y, cx, cy, size=2000):
+    sp = ('<p:sp><p:nvSpPr><p:cNvPr id="90" name="Raw text"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm>'
+          '<a:off x="%d" y="%d"/><a:ext cx="%d" cy="%d"/></a:xfrm></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r>'
+          '<a:rPr sz="%d"/><a:t>%s</a:t></a:r></a:p></p:txBody></p:sp>' % (x, y, cx, cy, size, text))
+    return xml.decode().replace('</p:spTree>', sp + '</p:spTree>', 1).encode()
 
 
 def grey_box(sid, text, fill):
@@ -86,8 +95,8 @@ class TemplateTests(unittest.TestCase):
 class InheritedSizeTests(unittest.TestCase):
     def test_text_box_without_size_inherits_the_deck_default(self):
         code, out = run_audit(box(50, 'plain label', rpr='lang="en-US"'))
-        self.assertEqual(code, 0, out)
-        self.assertIn('18.0 pt (inherited) text', out)
+        self.assertEqual(code, 1, out)
+        self.assertIn("text 18.0 pt (inherited)", out)
 
     def test_size_from_the_shape_list_style_is_used(self):
         lst = '<a:lvl1pPr><a:defRPr sz="1000"/></a:lvl1pPr>'
@@ -153,16 +162,16 @@ class TypedMathTests(unittest.TestCase):
         for txt in ('T_int: transparency', 'σ_OH: conductivity', 'λ_SL: conversion', 't2g–eg mixing at EF', '1.3 (ħ/2e) S/cm'):
             code, out = run_audit(box(50, txt))
             self.assertEqual(code, 1, txt)
-            self.assertIn('math symbols typed as plain text', out)
+            self.assertIn('math typed as plain text', out)
 
     def test_prose_inside_equation_is_flagged(self):
         with tempfile.TemporaryDirectory() as d:
             dst = Path(d) / 'deck.pptx'
             def mutate(xml):
-                out, _ = eb.append_equation_to_slide_xml(
-                    xml, [eb.sub('σ', eb.op('OH')), eb.text_run(': conductivity')],
-                    x=500000, y=2000000, cx=3000000, cy=500000, size_pt=14.0, color='000000')
-                return out
+                out, _ = equation(xml, r'$\sigma_{\mathrm{OH}} x$', 500000, 2000000, 3000000)
+                # a run marked as normal text (m:nor), as PowerPoint writes prose typed inside an equation
+                head, tail = out.rsplit(b'<m:r>', 1)
+                return head + b'<m:r><m:rPr><m:nor/></m:rPr>' + tail.replace(b'>x<', b'>: conductivity<', 1)
             eb.patch_slide_in_pptx(ROOT / 'template.pptx', dst, 4, mutate)
             out = subprocess.run([sys.executable, str(ROOT / 'audit_deck.py'), str(dst), '4'],
                                  capture_output=True, text=True)
@@ -173,10 +182,8 @@ class TypedMathTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             dst = Path(d) / 'deck.pptx'
             def mutate(xml):
-                out, _ = eb.append_equation_to_slide_xml(
-                    xml, [eb.sub('H', eb.op('k'))],
-                    x=500000, y=2000000, cx=1000000, cy=500000, size_pt=20.0, color='000000')
-                return out.decode().replace('m:val="center"', 'val="center"').encode()
+                out, _ = equation(xml, r'$H_k$', 500000, 2000000, 1000000)
+                return out.decode().replace('m:jc m:val=', 'm:jc val=').encode()
             eb.patch_slide_in_pptx(ROOT / 'template.pptx', dst, 4, mutate)
             out = subprocess.run([sys.executable, str(ROOT / 'audit_deck.py'), str(dst), '4'],
                                  capture_output=True, text=True)
@@ -289,13 +296,12 @@ class ImageTextTests(unittest.TestCase):
 
 class DiagramHardGateTests(unittest.TestCase):
     def test_thin_arrow_flagged_and_builder_arrow_passes(self):
-        import diagram_builder as db
+        import slide_builder as sb
         with tempfile.TemporaryDirectory() as d:
             dst = Path(d) / 'arr.pptx'
-            eb.patch_slide_in_pptx(
-                ROOT / 'template.pptx', dst, 4,
-                lambda xml: db.append_arrow(xml, 1000000, 2000000, 3000000, 2000000, role='callout')[0],
-            )
+            deck = sb.Deck(ROOT / 'template.pptx')
+            deck.slide(4).arrow(3, 6, 9, 6)
+            deck.save(dst)
             out = subprocess.run([sys.executable, str(ROOT / 'audit_deck.py'), str(dst), '4'],
                                  capture_output=True, text=True)
             self.assertEqual(out.returncode, 0, out.stdout)
@@ -322,36 +328,21 @@ class DiagramHardGateTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             dst = Path(d) / 'ov.pptx'
             def mutate(xml):
-                xml, _ = eb.append_equation_to_slide_xml(
-                    xml, [eb.sub('H', eb.op('DL'))],
-                    x=1000000, y=3000000, cx=3000000, cy=500000, size_pt=20.0)
-                xml, _ = eb.append_mixed_to_slide_xml(
-                    xml, [eb.prose('Below line', size_pt=20.0)],
-                    x=1000000, y=3200000, cx=3000000, cy=400000, size_pt=20.0)
+                xml, _ = equation(xml, r'$H_{\mathrm{DL}}$', 1000000, 3000000, 3000000)
+                xml = add_text(xml, 'Below line', 1000000, 3200000, 3000000, 400000)
                 return xml
             eb.patch_slide_in_pptx(ROOT / 'template.pptx', dst, 4, mutate)
             out = subprocess.run([sys.executable, str(ROOT / 'audit_deck.py'), str(dst), '4'],
                                  capture_output=True, text=True)
             self.assertEqual(out.returncode, 1, out.stdout)
             self.assertIn('overlapping boxes', out.stdout)
-
-    def test_builder_rejects_small_body_label(self):
-        import diagram_builder as db
-        with self.assertRaises(ValueError):
-            db.append_label(b'<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" '
-                            b'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree/></p:cSld></p:sld>',
-                            'Too small', 0, 0, 1000000, 300000, role='body', size_pt=16.0)
 
     def test_tall_fraction_overlap_caught_even_if_xml_cy_is_small(self):
         with tempfile.TemporaryDirectory() as d:
             dst = Path(d) / 'frac_ov.pptx'
             def mutate(xml):
-                xml, _ = eb.append_equation_to_slide_xml(
-                    xml, [eb.frac('a', 'b')],
-                    x=1000000, y=3000000, cx=3000000, cy=250000, size_pt=20.0)
-                xml, _ = eb.append_mixed_to_slide_xml(
-                    xml, [eb.prose('Next line', size_pt=18.0)],
-                    x=1000000, y=3400000, cx=3000000, cy=300000, size_pt=18.0)
+                xml, _ = equation(xml, r'$\frac{a}{b}$', 1000000, 3000000, 3000000)
+                xml = add_text(xml, 'Next line', 1000000, 3400000, 3000000, 300000)
                 return xml
             eb.patch_slide_in_pptx(ROOT / 'template.pptx', dst, 4, mutate)
             out = subprocess.run([sys.executable, str(ROOT / 'audit_deck.py'), str(dst), '4'],
@@ -359,30 +350,44 @@ class DiagramHardGateTests(unittest.TestCase):
             self.assertEqual(out.returncode, 1, out.stdout)
             self.assertIn('overlapping boxes', out.stdout)
 
-    def test_stack_vertical_refuses_overflow(self):
-        import diagram_builder as db
-        slots = db.stack_vertical(5000000, 6200000, [400000, 300000, 300000], gap=60000)
-        self.assertEqual(len(slots), 3)
-        with self.assertRaises(ValueError):
-            db.stack_vertical(5000000, 5800000, [400000, 300000, 300000], gap=60000)
 
-    def test_dead_zone_15_to_19_pt_explicit_text_is_flagged(self):
+    def test_size_off_the_type_scale_is_flagged(self):
         code, out = run_audit(box(50, 'Mid size', rpr='sz="1600"'))
         self.assertEqual(code, 1, out)
-        self.assertIn('dead zone 15-19 pt', out)
+        self.assertIn('off the type scale', out)
         code, out = run_audit(box(50, 'Remark', rpr='sz="1400"'))
         self.assertEqual(code, 0, out)
         code, out = run_audit(box(50, 'Body', rpr='sz="2000"'))
         self.assertEqual(code, 0, out)
 
+    def test_footer_text_stretched_picture_and_empty_title_are_flagged(self):
+        import slide_builder as sb
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as d:
+            img, dst = Path(d) / 'p.png', Path(d) / 'x.pptx'
+            Image.new('RGB', (400, 200), '#dde6ee').save(img)
+
+            def problems(edit):
+                deck = sb.Deck(ROOT / 'template.pptx')
+                s = deck.new_slide('01 / TEST', 'A title')
+                s.picture(img, 3, 6, 8, 6)
+                s.text('Words near the bottom', 3, 15, 12, name='Low')
+                edit(deck.prs.slides[5])
+                deck.save(dst)
+                return ' '.join(audit_deck.audit_file(dst, [6], ['image-ocr'])[0][6][1])
+            shape = lambda s, name: next(h for h in s.shapes if name(h))
+            self.assertEqual(problems(lambda s: None), '')
+            self.assertIn('runs into the footer', problems(lambda s: setattr(shape(s, lambda h: h.name == 'Low'), 'top', 6330000)))
+            self.assertIn('is stretched', problems(lambda s: setattr(shape(s, lambda h: h.shape_type == 13), 'height', 900000)))
+            self.assertIn('title is empty', problems(lambda s: setattr(s.shapes.title.text_frame, 'text', '')))
+
     def test_dashed_arrow_passes_audit(self):
-        import diagram_builder as db
+        import slide_builder as sb
         with tempfile.TemporaryDirectory() as d:
             dst = Path(d) / 'dash.pptx'
-            eb.patch_slide_in_pptx(
-                ROOT / 'template.pptx', dst, 4,
-                lambda xml: db.append_arrow(xml, 1000000, 2000000, 3000000, 2600000, role='callout', dashed=True)[0],
-            )
+            deck = sb.Deck(ROOT / 'template.pptx')
+            deck.slide(4).arrow(3, 6, 9, 7, dashed=True)
+            deck.save(dst)
             out = subprocess.run([sys.executable, str(ROOT / 'audit_deck.py'), str(dst), '4'],
                                  capture_output=True, text=True)
             self.assertEqual(out.returncode, 0, out.stdout)
@@ -391,16 +396,8 @@ class DiagramHardGateTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             dst = Path(d) / 'frac_w.pptx'
             def mutate(xml):
-                line = [
-                    'A', eb.delim('H'), eb.op(' = '),
-                    eb.frac(
-                        eb.group(eb.sub('R', eb.op('AHE')), eb.sub('H', eb.op('DL'))),
-                        eb.group(eb.op('2'), eb.delim('H', eb.op('+'), eb.sub('H', 'k'))),
-                    ),
-                    eb.op(' + '), eb.sub('R', eb.op('ONE')), 'H', eb.op(' + '), eb.sub('R', eb.op('ther')),
-                ]
-                xml, _ = eb.append_equation_to_slide_xml(
-                    xml, line, x=6650000, y=5000000, cx=4850000, cy=600000, size_pt=20.0, role='body')
+                xml, _ = equation(xml, r'$A(H)=\frac{R_{\mathrm{AHE}}H_{\mathrm{DL}}}{2(H+H_k)}+R_{\mathrm{ONE}}H+R_{\mathrm{ther}}$',
+                                  6650000, 5000000, 4850000)
                 return xml
             eb.patch_slide_in_pptx(ROOT / 'template.pptx', dst, 4, mutate)
             out = subprocess.run([sys.executable, str(ROOT / 'audit_deck.py'), str(dst), '4'],
@@ -412,27 +409,19 @@ class DiagramHardGateTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             dst_cramped = Path(d) / 'cramped.pptx'
             def mutate_cramped(xml):
-                xml, _ = eb.append_equation_to_slide_xml(
-                    xml, [eb.sub('H', eb.op('DL'))],
-                    x=1000000, y=3000000, cx=3000000, cy=400000, size_pt=20.0, role='body')
-                xml, _ = eb.append_mixed_to_slide_xml(
-                    xml, [eb.prose('Below line', size_pt=20.0)],
-                    x=1000000, y=3460000, cx=3000000, cy=360000, size_pt=20.0, role='body')
+                xml, _ = equation(xml, r'$H_{\mathrm{DL}}$', 1000000, 3000000, 3000000)
+                xml = add_text(xml, 'Below line', 1000000, 3400000, 3000000, 360000)
                 return xml
             eb.patch_slide_in_pptx(ROOT / 'template.pptx', dst_cramped, 4, mutate_cramped)
             out = subprocess.run([sys.executable, str(ROOT / 'audit_deck.py'), str(dst_cramped), '4'],
                                  capture_output=True, text=True)
-            self.assertEqual(out.returncode, 1, out.stdout)
+            self.assertEqual(out.returncode, 0, out.stdout)       # a note: worth a look, not an error
             self.assertIn('cramped boxes', out.stdout)
 
             dst_ok = Path(d) / 'ok_gap.pptx'
             def mutate_ok(xml):
-                xml, _ = eb.append_equation_to_slide_xml(
-                    xml, [eb.sub('H', eb.op('DL'))],
-                    x=1000000, y=3000000, cx=3000000, cy=400000, size_pt=20.0, role='body')
-                xml, _ = eb.append_mixed_to_slide_xml(
-                    xml, [eb.prose('Below line', size_pt=20.0)],
-                    x=1000000, y=3560000, cx=3000000, cy=360000, size_pt=20.0, role='body')
+                xml, _ = equation(xml, r'$H_{\mathrm{DL}}$', 1000000, 3000000, 3000000)
+                xml = add_text(xml, 'Below line', 1000000, 3560000, 3000000, 360000)
                 return xml
             eb.patch_slide_in_pptx(ROOT / 'template.pptx', dst_ok, 4, mutate_ok)
             out2 = subprocess.run([sys.executable, str(ROOT / 'audit_deck.py'), str(dst_ok), '4'],
@@ -444,14 +433,11 @@ class DiagramHardGateTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             def make_nary(dst, lim_loc):
                 def mutate(xml):
-                    xml, _ = eb.append_equation_to_slide_xml(
-                        xml, [eb.summation('x', lower='i', lim_loc=lim_loc)],
-                        x=1000000, y=3000000, cx=3000000, cy=400000, size_pt=20.0, role='body')
+                    xml, _ = equation(xml, r'$\sum_i x$', 1000000, 3000000, 3000000)
+                    xml = xml.replace(b'm:limLoc m:val="undOvr"', b'm:limLoc m:val="%s"' % lim_loc.encode())
                     # Gap: 3750000 - 3000000 = 750000 EMU -> subSup (2.2*20*12700=558800) leaves 191200 OK;
                     # undOvr (3.0*20*12700=762000) leaves negative -> flagged!
-                    xml, _ = eb.append_mixed_to_slide_xml(
-                        xml, [eb.prose('Below', size_pt=20.0)],
-                        x=1000000, y=3750000, cx=3000000, cy=360000, size_pt=20.0, role='body')
+                    xml = add_text(xml, 'Below', 1000000, 3750000, 3000000, 360000)
                     return xml
                 eb.patch_slide_in_pptx(ROOT / 'template.pptx', dst, 4, mutate)
 
@@ -459,14 +445,13 @@ class DiagramHardGateTests(unittest.TestCase):
             make_nary(d_und, 'undOvr')
             out_und = subprocess.run([sys.executable, str(ROOT / 'audit_deck.py'), str(d_und), '4'],
                                      capture_output=True, text=True)
-            self.assertEqual(out_und.returncode, 1, out_und.stdout)
             self.assertIn('cramped boxes', out_und.stdout)
 
             d_sub = Path(d) / 'subsup.pptx'
             make_nary(d_sub, 'subSup')
             out_sub = subprocess.run([sys.executable, str(ROOT / 'audit_deck.py'), str(d_sub), '4'],
                                      capture_output=True, text=True)
-            self.assertEqual(out_sub.returncode, 0, out_sub.stdout)
+            self.assertNotIn('cramped boxes', out_sub.stdout)
 
 
 if __name__ == '__main__':

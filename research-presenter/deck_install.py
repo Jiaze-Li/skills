@@ -23,6 +23,7 @@ Exit code: 0 done; 1 refused or failed (read the message); 2 installed, but reop
 navigation could not be confirmed.
 """
 import argparse
+from collections import Counter
 import glob
 import hashlib
 import json
@@ -320,7 +321,7 @@ def replace_atomically(deck, new, state, ppt):
 
 
 def _slide_digests(path):
-    """Return ordered list of (1-based slide_num, sha256_of_xml_and_media) for a pptx."""
+    """Ordered (1-based number, slide id, sha256 of its XML and media)."""
     p_ns = '{http://schemas.openxmlformats.org/presentationml/2006/main}'
     r_ns = '{http://schemas.openxmlformats.org/officeDocument/2006/relationships}'
     out = []
@@ -339,7 +340,7 @@ def _slide_digests(path):
             if part not in names:
                 continue
             h = hashlib.sha256()
-            h.update(z.read(part))
+            h.update(ET.canonicalize(z.read(part).decode()).encode())    # a re-serialised but equal slide is unchanged
             srels_part = 'ppt/slides/_rels/' + Path(part).name + '.rels'
             if srels_part in names:
                 srels = ET.fromstring(z.read(srels_part))
@@ -348,35 +349,42 @@ def _slide_digests(path):
                     if 'media/' in st:
                         mpart = 'ppt/' + st.replace('../', '').lstrip('/')
                         if mpart in names:
-                            h.update(mpart.encode())
                             h.update(z.read(mpart))
-            out.append((i, part, h.hexdigest()))
+            out.append((i, sld.get('id'), h.hexdigest()))    # file names may be renumbered on save, the id is not
     return out
 
 
 def _changed_slides(backup, new):
-    old_by_part = {part: dg for _, part, dg in _slide_digests(backup)}
-    return [i for i, part, dg in _slide_digests(new) if old_by_part.get(part) != dg]
+    old_by_id = {sid: dg for _, sid, dg in _slide_digests(backup)}
+    return [i for i, sid, dg in _slide_digests(new) if old_by_id.get(sid) != dg]
 
 
 def _run_audit_gate(backup, new, skip=()):
-    audit_py = Path(__file__).with_name('audit_deck.py')
-    if not audit_py.is_file():
-        return
+    """Refuse defects this edit introduces. Problems the slide already had (Jack's own text) only get fixed on request."""
     changed = _changed_slides(backup, new)
     if not changed:
         return
-    skip_args = []
-    for chk in skip:
-        skip_args += ['--skip', chk]
-    res = subprocess.run(
-        [sys.executable, str(audit_py), *skip_args, str(new), *[str(n) for n in changed]],
-        capture_output=True, text=True, timeout=120,
-    )
-    if res.returncode != 0:
-        detail = (res.stdout + '\n' + res.stderr).strip()
-        raise Refused('audit_deck.py failed on changed slide(s) %s '
-                      '(only heuristic checks may be waived with --skip image-ocr / --skip spacing):\n%s' % (changed, detail))
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import audit_deck
+    old_num = {sid: i for i, sid, _ in _slide_digests(backup)}
+    new_id = {i: sid for i, sid, _ in _slide_digests(new)}
+    before = [old_num[new_id[n]] for n in changed if new_id[n] in old_num]
+    slides, deck_problems, _ = audit_deck.audit_file(new, changed, skip)
+    old_slides, old_deck, _ = audit_deck.audit_file(backup, before or [1], skip)
+    lines = []
+    for n, (_, problems) in slides.items():
+        known = Counter(old_slides[old_num[new_id[n]]][1]) if new_id[n] in old_num else Counter()
+        lines += ['slide %d: %s' % (n, p) for p in (Counter(problems) - known).elements()]
+    unnumbered = lambda p: re.sub(r'slide \d+|\[[\d, ]+\]', '', p)       # inserting a slide renumbers old findings
+    old = Counter(map(unnumbered, old_deck))
+    for p in deck_problems:
+        if old[unnumbered(p)]:
+            old[unnumbered(p)] -= 1
+        else:
+            lines.append(p)
+    if lines:
+        raise Refused('the edit introduces %d problem(s) on slide(s) %s (heuristic checks may be waived with --skip %s):\n%s'
+                      % (len(lines), changed, ' / '.join(audit_deck.SKIPPABLE_CHECKS), '\n'.join(lines)))
 
 
 def install(deck, new, work, ppt, slide=1, reopen=True, settle=SETTLE_BEFORE_OPEN, timeout=OPEN_TIMEOUT, skip=()):
@@ -478,7 +486,7 @@ def main(argv=None, ppt=None):
         p.add_argument('--work', required=True)
         if cmd == 'apply':
             p.add_argument('--script', required=True, help='Python script taking SRC DST [ARGS...]')
-            p.add_argument('--skip', action='append', choices=('image-ocr', 'spacing'), default=[],
+            p.add_argument('--skip', action='append', choices=('image-ocr', 'spacing', 'typed-math'), default=[],
                            help='skip a named heuristic check (XML hard rules always run)')
             p.add_argument('--keep-work', action='store_true', help='keep DIR after a confirmed install')
             how = p.add_mutually_exclusive_group()

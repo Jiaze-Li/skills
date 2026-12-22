@@ -17,16 +17,16 @@ class DocTests(unittest.TestCase):
         md = (ROOT / 'build-workflow.md').read_text()
         code = re.search(r'```python\n(.*?)```', md, re.S).group(1)
         code = '\n'.join(line[2:] if line.startswith('  ') else line for line in code.splitlines())
+        code = code.replace('/Users/jack/.claude/skills/research-presenter', str(ROOT))     # not the installed copy
         with tempfile.TemporaryDirectory() as d:
             dst = Path(d) / 'out.pptx'
-            exec(code, {'src': ROOT / 'template.pptx', 'dst': dst, 'slide_number': 4})
-            xml = zipfile.ZipFile(dst).read(eb.slide_part_names(dst)[3])
-        self.assertEqual(len(ab.summarize(xml)), 1)
+            exec(code, {'src': ROOT / 'template.pptx', 'dst': dst})
+            xml = zipfile.ZipFile(dst).read(eb.slide_part_names(dst)[4])
+        self.assertEqual(len(ab.summarize(xml)), 2)
 
     def test_docstrings_name_every_public_function(self):
-        for mod, names in ((eb, ['r', 'op', 'text_run', 'prose', 'vec', 'group', 'sub', 'sup', 'subsup', 'frac', 'integral',
-                                 'summation', 'delim', 'hat', 'bar', 'vec_arrow', 'append_equation_to_slide_xml',
-                                 'append_mixed_to_slide_xml', 'patch_slide_in_pptx']),
+        for mod, names in ((eb, ['r', 'op', 'vec', 'sqrt', 'group', 'sub', 'sup', 'subsup', 'frac', 'integral',
+                                 'summation', 'delim', 'hat', 'bar', 'vec_arrow', 'patch_slide_in_pptx']),
                            (ab, ['appear', 'fade', 'wipe', 'Sequence', 'set_timing', 'summarize'])):
             for n in names:
                 self.assertTrue(callable(getattr(mod, n)), n)

@@ -41,15 +41,17 @@ Before creating or changing any actual slide, including a small figure or layout
 | --- | --- |
 | `content.md` | Scientific reasoning, evidence, story and Rehearsal I |
 | `representation.md` | Exploration, resource search, visual design and click intent |
-| `format.md` | Default visual/typographic standards |
+| `format.md` | Visual judgment: styles, layouts, figures, citations |
 | `build-workflow.md` | Safe editing, implementation, audit, Rehearsal II and delivery |
 | `choreography.md` | Default animation style and technical implementation reference |
 | `template.pptx` | Starting a new deck |
-| `tokens.py` | Single source of truth for sizes, arrow widths, spacing and palette |
-| `diagram_builder.py` | Native shapes, vector arrows, role-checked labels and `stack_vertical()`; API: `python3 diagram_builder.py` |
-| `audit_deck.py` | Read-only objective checks, with known limitations |
+| `slide_builder.py` | **The way to put content on a slide:** styles, `$math$` markup, pictures, arrows; API: `python3 slide_builder.py` |
+| `layouts.py` | Five ready arrangements on one grid; API: `python3 layouts.py` |
+| `tokens.py` | Type scale, palette and grid: change the look here, once |
+| `mathtext.py`, `measure.py` | Shared by builder and audit: markup and what counts as math; rendered size |
+| `audit_deck.py` | The same rules checked on any deck, for hand-edited slides; known limitations |
 | `deck_install.py` | Safe close, backup, install, reopen and cleanup for deck writes |
-| `equation_builder.py` | Native editable equations (OMML); API: `python3 equation_builder.py` |
+| `equation_builder.py` | OMML layer under the markup; API: `python3 equation_builder.py` |
 | `animation_builder.py` | Click animation (`p:timing`) from logical clicks; API: `python3 animation_builder.py` |
 | `lessons.md` | Candidate lessons awaiting recurrence (Learning from sessions) |
 
@@ -70,7 +72,7 @@ For a new deck, restructure, or changed slide order/main message, sync the desig
 
 ## Maintenance
 
-Refine the thinking behind a design choice where that choice is made. Keep a revealing example beside the method it teaches, replacing weaker examples as the skill evolves. Reserve rules for stable constraints and automate deterministic work where practical.
+Refine the thinking behind a design choice where that choice is made. Keep a revealing example beside the method it teaches, replacing weaker examples as the skill evolves. Reserve rules for stable constraints and automate deterministic work where practical. When a defect recurs, change the builder so it cannot be made; do not add another pattern to the audit or another line to format.md.
 
 ## Learning from sessions
 
