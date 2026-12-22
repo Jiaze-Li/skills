@@ -1,6 +1,8 @@
 """Offline tests: PowerPoint is faked and the decks are minimal packages."""
 from pathlib import Path
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import subprocess
@@ -321,6 +323,113 @@ class InstallTests(unittest.TestCase):
     def test_work_inside_deck_folder_is_refused(self):
         with self.assertRaises(di.Refused):
             di.begin(self.deck, self.deck.parent / 'w', Fake(), settle=0)
+
+    def _write_script(self, name, body):
+        path = self.deck.parent.parent / name
+        path.write_text(body)
+        return path
+
+    def _make_slide_script(self, name, small=False):
+        small_xml = (
+            '<p:sp><p:nvSpPr><p:cNvPr id="2" name="t"/></p:nvSpPr><p:spPr><a:xfrm><a:off x="500000" y="2000000"/>'
+            '<a:ext cx="1000000" cy="500000"/></a:xfrm></p:spPr><p:txBody><a:p><a:r><a:rPr sz="800"/>'
+            '<a:t>tiny</a:t></a:r></a:p></p:txBody></p:sp>'
+            if small else ''
+        )
+        return self._write_script(name, f'''import sys, zipfile
+src, dst, *rest = sys.argv[1:]
+NS = ('xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+      'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" '
+      'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"')
+with zipfile.ZipFile(dst, 'w') as z:
+    ids = '<p:sldId id="257" r:id="rId1"/><p:sldId id="258" r:id="rId2"/>'
+    z.writestr('ppt/presentation.xml', '<p:presentation %s><p:sldIdLst>%s</p:sldIdLst></p:presentation>' % (NS, ids))
+    rels = '<Relationship Id="rId1" Target="slides/slide1.xml"/><Relationship Id="rId2" Target="slides/slide2.xml"/>'
+    z.writestr('ppt/_rels/presentation.xml.rels',
+               '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">%s</Relationships>' % rels)
+    z.writestr('ppt/slides/slide1.xml', '<p:sld %s><p:cSld><p:spTree></p:spTree></p:cSld></p:sld>' % NS)
+    z.writestr('ppt/slides/slide2.xml', '<p:sld %s><p:cSld><p:spTree>%s</p:spTree></p:cSld></p:sld>' % (NS, {small_xml!r}))
+if rest:
+    print('args=' + ','.join(rest))
+else:
+    print('src=' + src)
+''')
+
+    def test_apply_runs_full_pipeline_and_cleans_up(self):
+        script = self._make_slide_script('edit_ok.py', small=False)
+        ppt = Fake(self.deck)
+        warning, out = di.apply(self.deck, script, self.work, ppt, slide=2, settle_close=0, settle_open=0, timeout=0)
+        self.assertIsNone(warning)
+        self.assertIn('.backup-', out)
+        self.assertEqual(ppt.closed, ['talk.pptx'])
+        self.assertEqual(ppt.opened, [self.deck])
+        self.assertFalse(self.work.exists())
+        with zipfile.ZipFile(self.deck) as z:
+            self.assertIn('ppt/slides/slide2.xml', z.namelist())
+
+    def test_apply_missing_script_refuses_before_closing_ppt(self):
+        ppt = Fake(self.deck)
+        missing = self.deck.parent.parent / 'does_not_exist.py'
+        with self.assertRaises(di.Refused):
+            di.apply(self.deck, missing, self.work, ppt, settle_close=0, settle_open=0, timeout=0)
+        self.assertEqual(ppt.closed, [])
+        self.assertFalse(self.work.exists())
+
+    def test_apply_script_failure_keeps_deck_and_work(self):
+        script = self._write_script('edit_fail.py', 'import sys\nprint("boom", file=sys.stderr)\nsys.exit(3)\n')
+        ppt = Fake(self.deck)
+        with self.assertRaises(di.Refused) as ctx:
+            di.apply(self.deck, script, self.work, ppt, settle_close=0, settle_open=0, timeout=0)
+        self.assertIn('boom', str(ctx.exception))
+        self.assertEqual(self.deck.read_bytes(), self.old)
+        self.assertTrue(self.work.exists())
+        self.assertEqual(len(self.backups()), 1)
+
+    def test_apply_audit_failure_keeps_work_and_allows_retry(self):
+        bad = self._make_slide_script('edit_bad.py', small=True)
+        good = self._make_slide_script('edit_good.py', small=False)
+        with self.assertRaises(di.Refused) as ctx:
+            di.apply(self.deck, bad, self.work, Fake(), slide=2, reopen=False, settle_close=0, settle_open=0, timeout=0)
+        self.assertIn('8.0 pt', str(ctx.exception))
+        self.assertEqual(self.deck.read_bytes(), self.old)
+        self.assertTrue(self.work.exists())
+        warning, _ = di.apply(self.deck, good, self.work, Fake(), slide=2, reopen=False,
+                              settle_close=0, settle_open=0, timeout=0)
+        self.assertIsNone(warning)
+        self.assertFalse(self.work.exists())
+        with zipfile.ZipFile(self.deck) as z:
+            self.assertIn('ppt/slides/slide2.xml', z.namelist())
+
+    def test_apply_unconfirmed_reopen_keeps_work(self):
+        script = self._make_slide_script('edit_reopen.py', small=False)
+        ppt = Fake()
+        ppt.shown = 1
+        buf = io.StringIO()
+        with mock.patch.object(di, 'SETTLE_AFTER_CLOSE', 0), \
+                mock.patch.object(di, 'SETTLE_BEFORE_OPEN', 0), \
+                mock.patch.object(di, 'OPEN_TIMEOUT', 0), \
+                contextlib.redirect_stdout(buf):
+            rc = di.main(['apply', str(self.deck), '--script', str(script), '--work', str(self.work), '--slide', '2'], ppt=ppt)
+        self.assertEqual(rc, 2)
+        self.assertIn('work directory kept', buf.getvalue())
+        self.assertTrue(self.work.exists())
+
+    def test_apply_keep_work_and_script_args(self):
+        script = self._make_slide_script('edit_args.py', small=False)
+        buf = io.StringIO()
+        with mock.patch.object(di, 'SETTLE_AFTER_CLOSE', 0), \
+                mock.patch.object(di, 'SETTLE_BEFORE_OPEN', 0), \
+                mock.patch.object(di, 'OPEN_TIMEOUT', 0), \
+                contextlib.redirect_stdout(buf):
+            rc = di.main(
+                ['apply', str(self.deck), '--script', str(script), '--work', str(self.work),
+                 '--no-reopen', '--keep-work', '--', 'foo', 'bar'],
+                ppt=Fake(),
+            )
+        self.assertEqual(rc, 0)
+        self.assertIn('args=foo,bar', buf.getvalue())
+        self.assertIn('work directory kept', buf.getvalue())
+        self.assertTrue(self.work.exists())
 
 
 class AuditOrderTests(unittest.TestCase):
