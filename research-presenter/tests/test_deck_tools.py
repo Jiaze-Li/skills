@@ -403,6 +403,16 @@ else:
         with zipfile.ZipFile(self.deck) as z:
             self.assertIn('ppt/slides/slide2.xml', z.namelist())
 
+    def test_apply_skip_image_ocr_still_enforces_xml_hard_rules(self):
+        bad = self._make_slide_script('edit_bad_skip.py', small=True)
+        ppt = Fake(self.deck)
+        with self.assertRaises(di.Refused) as ctx:
+            di.apply(self.deck, bad, self.work, ppt, slide=2, reopen=False,
+                     settle_close=0, settle_open=0, timeout=0, skip=('image-ocr',))
+        self.assertIn('8.0 pt', str(ctx.exception))
+        self.assertEqual(ppt.closed, [])
+        self.assertFalse(self.work.exists())
+
     def test_apply_reruns_script_when_close_saving_changes_deck(self):
         script = self._write_script('edit_copy_add.py', '''import sys, zipfile
 src, dst = sys.argv[1], sys.argv[2]

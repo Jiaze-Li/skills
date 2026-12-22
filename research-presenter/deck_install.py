@@ -2,7 +2,7 @@
 """Safe edit cycle for a deck that may be open in PowerPoint for Mac.
 
 usage:
-  python3 deck_install.py apply  DECK.pptx --script EDIT.py --work DIR [--slide N | --no-reopen] [--force] [--keep-work] [-- ARGS...]
+  python3 deck_install.py apply  DECK.pptx --script EDIT.py --work DIR [--slide N | --no-reopen] [--skip CHECK] [--keep-work] [-- ARGS...]
   python3 deck_install.py finish DECK.pptx --work DIR
 
 apply    preflights EDIT.py + audit_deck.py on a read-only copy before touching PowerPoint;
@@ -359,25 +359,27 @@ def _changed_slides(backup, new):
     return [i for i, part, dg in _slide_digests(new) if old_by_part.get(part) != dg]
 
 
-def _run_audit_gate(backup, new, force=False):
-    if force:
-        return
+def _run_audit_gate(backup, new, skip=()):
     audit_py = Path(__file__).with_name('audit_deck.py')
     if not audit_py.is_file():
         return
     changed = _changed_slides(backup, new)
     if not changed:
         return
+    skip_args = []
+    for chk in skip:
+        skip_args += ['--skip', chk]
     res = subprocess.run(
-        [sys.executable, str(audit_py), str(new), *[str(n) for n in changed]],
+        [sys.executable, str(audit_py), *skip_args, str(new), *[str(n) for n in changed]],
         capture_output=True, text=True, timeout=120,
     )
     if res.returncode != 0:
         detail = (res.stdout + '\n' + res.stderr).strip()
-        raise Refused('audit_deck.py failed on changed slide(s) %s (use --force to override):\n%s' % (changed, detail))
+        raise Refused('audit_deck.py failed on changed slide(s) %s '
+                      '(only heuristic checks may be waived with --skip image-ocr / --skip spacing):\n%s' % (changed, detail))
 
 
-def install(deck, new, work, ppt, slide=1, reopen=True, settle=SETTLE_BEFORE_OPEN, timeout=OPEN_TIMEOUT, force=False):
+def install(deck, new, work, ppt, slide=1, reopen=True, settle=SETTLE_BEFORE_OPEN, timeout=OPEN_TIMEOUT, skip=()):
     """Return None when everything is confirmed, else a message about the unconfirmed reopen."""
     deck, work = _resolve(deck, work)
     new = Path(new).resolve()
@@ -389,7 +391,7 @@ def install(deck, new, work, ppt, slide=1, reopen=True, settle=SETTLE_BEFORE_OPE
         raise Refused('NEW must be a separate file')
     check_package(new)
     _must_be_untouched(deck, state, ppt)
-    _run_audit_gate(Path(state['backup']), new, force=force)
+    _run_audit_gate(Path(state['backup']), new, skip=skip)
     wanted = digest(new)
     replace_atomically(deck, new, state, ppt)
     state_file.unlink()
@@ -432,7 +434,7 @@ def _run_edit_script(script, src, dst, script_args):
 
 def apply(deck, script, work, ppt, slide=1, reopen=True,
           settle_close=SETTLE_AFTER_CLOSE, settle_open=SETTLE_BEFORE_OPEN,
-          timeout=OPEN_TIMEOUT, force=False, keep_work=False, script_args=()):
+          timeout=OPEN_TIMEOUT, skip=(), keep_work=False, script_args=()):
     """Preflight on a read-only copy before closing PowerPoint, then install and clean up.
 
     Returns (warning, script_stdout). Failures during preflight never close PowerPoint or
@@ -450,7 +452,7 @@ def apply(deck, script, work, ppt, slide=1, reopen=True,
         pre_sha = digest(pre_src)
         script_out = _run_edit_script(script, pre_src, pre_dst, script_args)
         check_package(pre_dst)
-        _run_audit_gate(pre_src, pre_dst, force=force)
+        _run_audit_gate(pre_src, pre_dst, skip=skip)
 
         backup, _ = begin(deck_path, work_path, ppt, settle=settle_close)
         new = work_path / ('%s.candidate.pptx' % deck_path.stem)
@@ -461,7 +463,7 @@ def apply(deck, script, work, ppt, slide=1, reopen=True,
         else:
             script_out = _run_edit_script(script, backup, new, script_args)
     warning = install(deck_path, new, work_path, ppt, slide=slide, reopen=reopen,
-                      settle=settle_open, timeout=timeout, force=force)
+                      settle=settle_open, timeout=timeout, skip=skip)
     if warning is None and not keep_work:
         finish(deck_path, work_path, ppt)
     return warning, script_out
@@ -476,7 +478,8 @@ def main(argv=None, ppt=None):
         p.add_argument('--work', required=True)
         if cmd == 'apply':
             p.add_argument('--script', required=True, help='Python script taking SRC DST [ARGS...]')
-            p.add_argument('--force', action='store_true', help='skip audit_deck.py gate on changed slides')
+            p.add_argument('--skip', action='append', choices=('image-ocr', 'spacing'), default=[],
+                           help='skip a named heuristic check (XML hard rules always run)')
             p.add_argument('--keep-work', action='store_true', help='keep DIR after a confirmed install')
             how = p.add_mutually_exclusive_group()
             how.add_argument('--slide', type=int, default=1)
@@ -499,7 +502,7 @@ def main(argv=None, ppt=None):
         warning, script_out = apply(
             a.deck, a.script, a.work, ppt,
             slide=a.slide, reopen=not a.no_reopen,
-            force=a.force, keep_work=a.keep_work, script_args=extra_args,
+            skip=tuple(a.skip), keep_work=a.keep_work, script_args=extra_args,
         )
     except (Refused, subprocess.TimeoutExpired) as e:
         print('REFUSED: %s' % e, file=sys.stderr)

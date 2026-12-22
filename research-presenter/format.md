@@ -1,6 +1,6 @@
 # Format: visual judgment standards
 
-Reference: the signed-off model slide of the current deck (usually slide 2). Mechanical bounds (sizes, arrow widths, minimum gaps, dead zone) live in `tokens.py` and are enforced by `diagram_builder.py`, `equation_builder.py` (with `role=`), `audit_deck.py`, and the `deck_install.py apply` gate (`--force` overrides justified exceptions). Scientific accuracy and faithful sources remain hard rules.
+Reference: the signed-off model slide of the current deck (usually slide 2). Mechanical bounds (sizes, arrow widths, minimum gaps, dead zone) live in `tokens.py` and are enforced by `diagram_builder.py`, `equation_builder.py` (with `role=`), `audit_deck.py`, and the `deck_install.py apply` gate (`--skip image-ocr` / `--skip spacing` waives only heuristic checks; XML hard rules always run). Scientific accuracy and faithful sources remain hard rules.
 
 ## 1. Text roles and phrasing
 - **Two zones only (no 15–19 pt dead zone):** choose the role first, then let `tokens.py` / builders enforce the size.
