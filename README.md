@@ -28,23 +28,21 @@
 
 该 Skill 是跨领域方法，不替代 [`deliver`](https://github.com/Jiaze-Li/agent-delivery)、领域 Skill 或项目授权规则：它负责把目标写成五条并决定做什么，每个代码 PR 仍由 deliver 交付。
 
-### 手动调用的工程方法
+### 工程方法
 
-| 入口 | Claude Code | Codex | Antigravity CLI | 使用场景 |
-| --- | --- | --- | --- | --- |
-| [调查](investigate/SKILL.md) | `/investigate` | `$investigate` | `agy-method investigate` | 只读复现、追踪原因和证据，说明未确定的部分 |
-| [设计](architect/SKILL.md) | `/architect` | `$architect` | `agy-method architect` | 只读比较可行方案，说明复用、迁移与删除范围 |
-| [测试先行](tdd/SKILL.md) | `/tdd` | `$tdd` | `agy-method tdd` | 在授权范围内先验证失败，再实施、复验和重构 |
+| 方法 | Claude Code 和 agy | Codex | 职责 |
+| --- | --- | --- | --- |
+| [调查](investigate/SKILL.md) | `/investigate` | `$investigate` | 只读调查，给出根因、证据和仍待验证的判断 |
+| [设计](architect/SKILL.md) | `/architect` | `$architect` | 只读比较方案，说明如何复用、迁移和清理旧实现 |
+| [测试先行](tdd/SKILL.md) | `/tdd` | `$tdd` | 在授权范围内先验证失败，再实施、复验和重构 |
 
-三者独立，只有用户点名才启用。按需任选，不互相调用，不接管项目权限或交付流程。Claude Code 和 Codex 中可直接输入命令加任务，例如 `/tdd 按刚才确认的方案执行`。无需启动模式、模型配置或后台服务。
+**共用一份源码**。每个方法只维护一个 `SKILL.md`。Claude Code 从 `~/.claude/skills` 读取，Codex 和 Antigravity CLI（agy）共用 `~/.agents/skills`。以下命令只创建目录链接。以后在仓库根目录运行一次 `git pull --ff-only` 即可更新。
 
-**只维护一份**。GitHub 是源仓库。三个工具共用同一份本地检出，Claude Code 和 Codex 通过目录链接读取，agy 通过下面的命令读取。更新时只需在仓库根目录运行一次 `git pull --ff-only`。工具若已缓存命令，在新会话确认版本。不要把整个仓库放进自动发现目录。
-
-**首次使用（macOS / Linux）** 在共享技能扫描目录之外克隆仓库，例如 `git clone https://github.com/Jiaze-Li/skills.git ~/src/skills`。已有克隆直接进入其根目录，执行以下命令。遇到同名文件或链接会保留原件，请检查冲突。
+**首次设置（macOS / Linux）**。已有仓库可直接进入根目录。首次克隆可用 `git clone https://github.com/Jiaze-Li/skills.git ~/src/skills`，再执行 `cd ~/src/skills`。在仓库根目录运行以下命令，遇到同名文件或链接会保留原件。
 
 ```sh
-if [ -f ./agy-method ] && [ -f ./investigate/SKILL.md ] && [ -f ./architect/SKILL.md ] && [ -f ./tdd/SKILL.md ]; then
-  for dir in "$HOME/.claude/skills" "${CODEX_HOME:-$HOME/.codex}/skills"; do
+if [ -f investigate/SKILL.md ] && [ -f architect/SKILL.md ] && [ -f tdd/SKILL.md ]; then
+  for dir in "$HOME/.claude/skills" "$HOME/.agents/skills"; do
     mkdir -p "$dir" || continue
     for name in investigate architect tdd; do
       dst="$dir/$name"
@@ -55,15 +53,12 @@ if [ -f ./agy-method ] && [ -f ./investigate/SKILL.md ] && [ -f ./architect/SKIL
       fi
     done
   done
-  alias agy-method="sh \"$PWD/agy-method\""
 else
   echo "请先进入 skills 仓库根目录" >&2
 fi
 ```
 
-Claude Code 使用 `disable-model-invocation: true`，Codex 使用 `agents/openai.yaml` 的 `allow_implicit_invocation: false`。请勿再把这三个目录放到 `~/.agents/skills`、项目的 `.agents/skills` 或 agy 的自动发现目录中。检查并移除自己设置过的同名自动加载规则或覆盖配置。
-
-**agy** 在目标项目目录运行 `agy-method investigate "复现导入失败并定位原因"`。上面的别名仅当前终端有效，可在 shell 配置中用仓库绝对路径定义，或直接用 `sh ~/src/skills/agy-method architect "比较两个迁移方案"`。它只向新的 `agy -i` 会话传入所选方法和任务。跨会话请附上计划或文件路径。已有会话可直接要求读取指定的 `SKILL.md` 并执行。无需注册可自动发现的 agy 技能。
+**从旧版升级**。确认共享目录的三个链接指向本仓库后，若 `${CODEX_HOME:-$HOME/.codex}/skills` 下还有指向同一位置的旧链接，可移除这些重复链接。保留其他文件及源码。若曾在 shell 配置中定义 `agy-method` 别名，可删除该定义，直接使用表中的命令。
 
 ## 新增与维护约定
 

@@ -1,7 +1,0 @@
-interface:
-  display_name: "TDD"
-  short_description: "Implement a scoped change with test-first evidence"
-  default_prompt: "Use $tdd to implement the agreed change and verify the behavior before and after."
-
-policy:
-  allow_implicit_invocation: false

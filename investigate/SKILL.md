@@ -1,12 +1,11 @@
 ---
 name: investigate
-description: "Explicit requests only. Explain observed behavior, causes or past decisions with evidence. Read-only."
-disable-model-invocation: true
+description: Read-only investigation of observed behavior, root causes, performance or past decisions using reproducible evidence.
 ---
 
 # Investigate
 
-Work only on the question the user named. Never start another skill.
+Focus on the question the user asked.
 Leave project files, live data, settings and remote state unchanged.
 Use read-only observations or isolated, disposable experiments.
 
