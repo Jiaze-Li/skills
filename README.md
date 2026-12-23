@@ -38,21 +38,27 @@
 
 三者独立，只有用户点名才启用。按需任选，不互相调用，不接管项目权限或交付流程。Claude Code 和 Codex 中可直接输入命令加任务，例如 `/tdd 按刚才确认的方案执行`。无需启动模式、模型配置或后台服务。
 
+**只维护一份**。GitHub 是源仓库。三个工具共用同一份本地检出，Claude Code 和 Codex 通过目录链接读取，agy 通过下面的命令读取。更新时只需在仓库根目录运行一次 `git pull --ff-only`。工具若已缓存命令，在新会话确认版本。不要把整个仓库放进自动发现目录。
+
 **首次使用（macOS / Linux）** 在共享技能扫描目录之外克隆仓库，例如 `git clone https://github.com/Jiaze-Li/skills.git ~/src/skills`。已有克隆直接进入其根目录，执行以下命令。遇到同名文件或链接会保留原件，请检查冲突。
 
 ```sh
-for dir in "$HOME/.claude/skills" "${CODEX_HOME:-$HOME/.codex}/skills"; do
-  mkdir -p "$dir" || continue
-  for name in investigate architect tdd; do
-    dst="$dir/$name"
-    if [ -e "$dst" ] || [ -L "$dst" ]; then
-      printf 'Already present: %s\n' "$dst"
-    else
-      ln -s "$PWD/$name" "$dst"
-    fi
+if [ -f ./agy-method ] && [ -f ./investigate/SKILL.md ] && [ -f ./architect/SKILL.md ] && [ -f ./tdd/SKILL.md ]; then
+  for dir in "$HOME/.claude/skills" "${CODEX_HOME:-$HOME/.codex}/skills"; do
+    mkdir -p "$dir" || continue
+    for name in investigate architect tdd; do
+      dst="$dir/$name"
+      if [ -e "$dst" ] || [ -L "$dst" ]; then
+        printf 'Already present: %s\n' "$dst"
+      else
+        ln -s "$PWD/$name" "$dst"
+      fi
+    done
   done
-done
-alias agy-method="sh \"$PWD/agy-method\""
+  alias agy-method="sh \"$PWD/agy-method\""
+else
+  echo "请先进入 skills 仓库根目录" >&2
+fi
 ```
 
 Claude Code 使用 `disable-model-invocation: true`，Codex 使用 `agents/openai.yaml` 的 `allow_implicit_invocation: false`。请勿再把这三个目录放到 `~/.agents/skills`、项目的 `.agents/skills` 或 agy 的自动发现目录中。检查并移除自己设置过的同名自动加载规则或覆盖配置。
