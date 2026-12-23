@@ -1,7 +1,0 @@
-interface:
-  display_name: "Architect"
-  short_description: "Choose a simple design and plan removals"
-  default_prompt: "Use $architect to compare designs and recommend the simplest sufficient one."
-
-policy:
-  allow_implicit_invocation: false

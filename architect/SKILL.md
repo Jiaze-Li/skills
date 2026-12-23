@@ -1,12 +1,11 @@
 ---
 name: architect
-description: "Explicit requests only. Recommend a minimal design and identify what can be retired. Read-only."
-disable-model-invocation: true
+description: Read-only design comparison covering reuse, ownership, migration and the simplest option that meets requirements.
 ---
 
 # Architect
 
-Stay within the requested design decision. Do not edit, implement, publish or invoke other skills.
+Stay within the requested design decision. Do not edit, implement or publish.
 Reuse current findings. Verify any assumption that would change the recommendation.
 
 ## Choose a design

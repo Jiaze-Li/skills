@@ -1,12 +1,11 @@
 ---
 name: tdd
-description: "Explicit requests only. Implement a scoped change using a failing check followed by verification."
-disable-model-invocation: true
+description: Test-driven implementation of a scoped change, from a failing check to a verified fix and refactoring.
 ---
 
 # Test-driven implementation
 
-Follow the user's scope, approved plan and project rules. Never chain skills.
+Follow the user's scope, approved plan and project rules.
 If scope or the expected outcome is genuinely undecided, resolve it before editing.
 A request for tests alone authorizes only tests. Use current evidence where still valid.
 
