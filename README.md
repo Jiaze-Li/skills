@@ -33,8 +33,8 @@
 | 方法 | Claude Code 和 agy | Codex | 职责 |
 | --- | --- | --- | --- |
 | [调查](investigate/SKILL.md) | `/investigate` | `$investigate` | 只读调查，给出根因、证据和仍待验证的判断 |
-| [设计](architect/SKILL.md) | `/architect` | `$architect` | 只读比较方案，说明如何复用、迁移和清理旧实现 |
-| [测试先行](tdd/SKILL.md) | `/tdd` | `$tdd` | 在授权范围内先验证失败，再实施、复验和重构 |
+| [设计](architect/SKILL.md) | `/architect` | `$architect` | 只读比较两种结构，说明职责归属、关键取舍和验证方法 |
+| [测试先行](tdd/SKILL.md) | `/tdd` | `$tdd` | 先复现失败再实施，用对照和必要的变异测试验证关键保护 |
 
 **共用一份源码**。每个方法只维护一个 `SKILL.md`。Claude Code 从 `~/.claude/skills` 读取，Codex 和 Antigravity CLI（agy）共用 `~/.agents/skills`。以下命令只创建目录链接。以后在仓库根目录运行一次 `git pull --ff-only` 即可更新。
 
