@@ -1,0 +1,7 @@
+interface:
+  display_name: "Investigate"
+  short_description: "Trace a cause or decision using evidence"
+  default_prompt: "Use $investigate to explain the observed behavior without changing the project."
+
+policy:
+  allow_implicit_invocation: false

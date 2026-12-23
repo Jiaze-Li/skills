@@ -28,6 +28,37 @@
 
 该 Skill 是跨领域方法，不替代 [`deliver`](https://github.com/Jiaze-Li/agent-delivery)、领域 Skill 或项目授权规则：它负责把目标写成五条并决定做什么，每个代码 PR 仍由 deliver 交付。
 
+### 手动调用的工程方法
+
+| 入口 | Claude Code | Codex | Antigravity CLI | 使用场景 |
+| --- | --- | --- | --- | --- |
+| [调查](investigate/SKILL.md) | `/investigate` | `$investigate` | `agy-method investigate` | 只读复现、追踪原因和证据，说明未确定的部分 |
+| [设计](architect/SKILL.md) | `/architect` | `$architect` | `agy-method architect` | 只读比较可行方案，说明复用、迁移与删除范围 |
+| [测试先行](tdd/SKILL.md) | `/tdd` | `$tdd` | `agy-method tdd` | 在授权范围内先验证失败，再实施、复验和重构 |
+
+三者独立，只有用户点名才启用。按需任选，不互相调用，不接管项目权限或交付流程。Claude Code 和 Codex 中可直接输入命令加任务，例如 `/tdd 按刚才确认的方案执行`。无需启动模式、模型配置或后台服务。
+
+**首次使用（macOS / Linux）** 在共享技能扫描目录之外克隆仓库，例如 `git clone https://github.com/Jiaze-Li/skills.git ~/src/skills`。已有克隆直接进入其根目录，执行以下命令。遇到同名文件或链接会保留原件，请检查冲突。
+
+```sh
+for dir in "$HOME/.claude/skills" "${CODEX_HOME:-$HOME/.codex}/skills"; do
+  mkdir -p "$dir" || continue
+  for name in investigate architect tdd; do
+    dst="$dir/$name"
+    if [ -e "$dst" ] || [ -L "$dst" ]; then
+      printf 'Already present: %s\n' "$dst"
+    else
+      ln -s "$PWD/$name" "$dst"
+    fi
+  done
+done
+alias agy-method="sh \"$PWD/agy-method\""
+```
+
+Claude Code 使用 `disable-model-invocation: true`，Codex 使用 `agents/openai.yaml` 的 `allow_implicit_invocation: false`。请勿再把这三个目录放到 `~/.agents/skills`、项目的 `.agents/skills` 或 agy 的自动发现目录中。检查并移除自己设置过的同名自动加载规则或覆盖配置。
+
+**agy** 在目标项目目录运行 `agy-method investigate "复现导入失败并定位原因"`。上面的别名仅当前终端有效，可在 shell 配置中用仓库绝对路径定义，或直接用 `sh ~/src/skills/agy-method architect "比较两个迁移方案"`。它只向新的 `agy -i` 会话传入所选方法和任务。跨会话请附上计划或文件路径。已有会话可直接要求读取指定的 `SKILL.md` 并执行。无需注册可自动发现的 agy 技能。
+
 ## 新增与维护约定
 
 1. **先判断是否真需要新 Skill。** 可重复调用、职责清晰、具有稳定输入/输出或操作约束的能力适合独立成 Skill；一般说明书、脚本资产应留在所属 Skill 目录。
