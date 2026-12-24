@@ -1,11 +1,11 @@
 ---
 name: intent-driven-execution
-description: Turn an open-ended goal said in plain language (migration, speed-up, investigation, feature exploration, “自主推进”, “自主探索”, “太慢了”, “推进 V2 落地”) into five lines — Goal, Metric, Constraints, Feedback, Termination — get the user's OK, then execute on its own until the stop condition. Not for changes that fit in one sentence or for questions; do those directly.
+description: Turn an open-ended, multi-step goal said in plain language (migration, speed-up, feature exploration, “自主推进”, “自主探索”) into five lines — Goal, Metric, Constraints, Feedback, Termination — get the user's OK, then execute autonomously until the stop condition. Not for read-only investigation (use investigate), one-sentence changes, or questions.
 ---
 
 # Intent-driven Execution
 
-Use when the user names an outcome but not a full checklist. For a change you could describe in one sentence, or a question, skip this skill and just do it.
+Use when the user names an outcome requiring multiple steps or iterations, not a full checklist. For read-only investigation (use `investigate`), one-sentence changes, or questions, skip this skill and handle them directly.
 
 ## Step 1: write five lines, then wait
 
@@ -27,7 +27,7 @@ If the user only asked to discuss or plan, the five lines are the result: do not
 - Old data is never deleted or rewritten. Formal data migration or cutover waits for the user's explicit word (e.g. “开始迁移”).
 - Loading a config or parameter pack never starts real instrument activity.
 - Never guess what scientific data means to get past a blocker; ask.
-- Merging: the user's own repos (Jiaze-Li/*) merge when all checks pass, then tell the user. Other people's repos (e.g. nbb2026/Transport-all): tell the user before merging. Changes to instrument control wait for the user's lab test. Releases only on the user's word. Stricter repository or project rules, and the `deliver` merge gate, win.
+- Merging & releases: follow repository rules and the `deliver` merge gate. Notify before merging into external repos, wait for the user's lab test on instrument-control changes, and release only on the user's explicit word.
 - No screen control of the user's computer when a terminal or the cloud can do it.
 
 ## Step 2: execute
@@ -46,19 +46,3 @@ No progress updates. When you stop, send:
 - what the user must do next, if anything (a command to run, a decision).
 
 Add evidence, assumptions or remaining limits only when they change the user's decision. If blocked, briefly state what failed, what you tried and what would unblock it.
-
-## Example
-
-User: “使用 intent-driven-execution。我现在的目标是完成 V2 迁移，并能正式投入日常科研使用。你自主推进。”
-
-First reply:
-
-- **Goal:** SpinLab V2 能替代旧版，日常分析都在 V2 里做
-- **Metric:** 常用的几种测量（如 3ω、AHE、IV、RT）都能导入、算出结果、出图
-- **Constraints:** 默认红线；旧版保留可用
-- **Feedback:** 每种测量用真实数据跑一遍，和旧版结果对比一致
-- **Termination:** 各项验证通过后停止。同一方法失败两次就换有依据的办法。需要你实测的先搁置，其他能做的做完后集中报告
-
-User: “/goal 确认以上五条，开始验证，先不正式迁移。” The agent invokes `deliver` for code fixes and checks each workflow. Final report: “4 种里 3 种已和旧版对上。3ω 还需要你在 Mac 上跑下面这条命令验证。未正式迁移。”
-
-For “最近开发太慢了，自主探索怎么提高效率”, the Metric would be something like “从提需求到 PR 合并的时间”, with a measured baseline before any change.
