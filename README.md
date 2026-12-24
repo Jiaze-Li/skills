@@ -20,18 +20,11 @@
 | --- | --- | --- | --- |
 | **Research Presenter** | 按既定物理科研汇报风格制作、修改和审核幻灯片 | 准备或修改本人的组会、学术报告 deck 时 | [`research-presenter/SKILL.md`](research-presenter/SKILL.md) |
 
-### Agent Methods — 通用 Agent 方法
-
-| Skill | 职责 | 何时使用 | 入口 |
-| --- | --- | --- | --- |
-| **Intent-driven Execution** | 把一句话目标写成五条（Goal、Metric、Constraints、Feedback、Termination），确认后自主执行到停止条件；改代码的部分交给 `deliver` | 开放式目标（迁移、提速、调查、功能探索、“自主推进”）；一句话能说清的改动和问答直接做 | [`intent-driven-execution/SKILL.md`](intent-driven-execution/SKILL.md) |
-
-该 Skill 是跨领域方法，不替代 [`deliver`](https://github.com/Jiaze-Li/agent-delivery)、领域 Skill 或项目授权规则：它负责把目标写成五条并决定做什么，每个代码 PR 仍由 deliver 交付。
-
 ### 工程方法
 
 | 方法 | Claude Code 和 agy | Codex | 职责 |
 | --- | --- | --- | --- |
+| [意图执行](intent/SKILL.md) | `/intent` | `$intent` | 把多步骤开放目标写成五条约定，确认后自主推进到停止条件；改代码的部分交给 [`deliver`](https://github.com/Jiaze-Li/agent-delivery) |
 | [调查](investigate/SKILL.md) | `/investigate` | `$investigate` | 只读调查，给出根因、证据和仍待验证的判断 |
 | [设计](architect/SKILL.md) | `/architect` | `$architect` | 只读比较两种结构，说明职责归属、关键取舍和验证方法 |
 | [测试先行](tdd/SKILL.md) | `/tdd` | `$tdd` | 先复现失败再实施，用对照和必要的变异测试验证关键保护 |
@@ -41,10 +34,10 @@
 **首次设置（macOS / Linux）**。已有仓库可直接进入根目录。首次克隆可用 `git clone https://github.com/Jiaze-Li/skills.git ~/src/skills`，再执行 `cd ~/src/skills`。在仓库根目录运行以下命令，遇到同名文件或链接会保留原件。
 
 ```sh
-if [ -f investigate/SKILL.md ] && [ -f architect/SKILL.md ] && [ -f tdd/SKILL.md ]; then
+if [ -f intent/SKILL.md ] && [ -f investigate/SKILL.md ] && [ -f architect/SKILL.md ] && [ -f tdd/SKILL.md ]; then
   for dir in "$HOME/.claude/skills" "$HOME/.agents/skills"; do
     mkdir -p "$dir" || continue
-    for name in investigate architect tdd; do
+    for name in intent investigate architect tdd; do
       dst="$dir/$name"
       if [ -e "$dst" ] || [ -L "$dst" ]; then
         printf 'Already present: %s\n' "$dst"
@@ -58,7 +51,7 @@ else
 fi
 ```
 
-**从旧版升级**。确认共享目录的三个链接指向本仓库后，若 `${CODEX_HOME:-$HOME/.codex}/skills` 下还有指向同一位置的旧链接，可移除这些重复链接。保留其他文件及源码。若曾在 shell 配置中定义 `agy-method` 别名，可删除该定义，直接使用表中的命令。
+**从旧版升级**。确认共享目录的链接指向本仓库后，若 `~/.claude/skills`、`~/.agents/skills` 或 `${CODEX_HOME:-$HOME/.codex}/skills` 下还有指向旧 `intent-driven-execution` 或重复目录的旧链接，可移除这些旧链接。保留其他文件及源码。若曾在 shell 配置中定义 `agy-method` 别名，可删除该定义，直接使用表中的命令。
 
 ## 新增与维护约定
 
