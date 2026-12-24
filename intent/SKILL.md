@@ -1,5 +1,5 @@
 ---
-name: intent-driven-execution
+name: intent
 description: Turn an open-ended, multi-step goal said in plain language (migration, speed-up, feature exploration, “自主推进”, “自主探索”) into five lines — Goal, Metric, Constraints, Feedback, Termination — get the user's OK, then execute autonomously until the stop condition. Not for read-only investigation (use investigate), one-sentence changes, or questions.
 ---
 
