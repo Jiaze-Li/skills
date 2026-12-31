@@ -8,6 +8,17 @@ description: Implement a scoped change test first, or verify an existing fix wit
 Respect the requested scope and repository rules. Tests only means no production edits.
 Resolve any missing decision that changes the expected outcome before coding.
 
+## Agree on the boundary
+
+Use the public interface a caller relies on. Before writing tests, identify each
+boundary, what it can detect and what it misses. Reuse the user's existing
+agreement. Ask them to confirm any new boundary before adding its tests.
+Check the project glossary and relevant architecture decisions when present.
+
+Work through one behavior at a time. Finish its failing example and minimal fix
+before starting another. Review refactoring separately. See [examples](tests.md)
+and [external dependencies](mocking.md) for choosing observations.
+
 ## Choose the evidence
 
 - State the user-visible promise and the source of the expected answer before editing.
