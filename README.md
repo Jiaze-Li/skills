@@ -29,29 +29,9 @@
 | [设计](architect/SKILL.md) | `/architect` | `$architect` | 只读比较两种结构，说明职责归属、关键取舍和验证方法 |
 | [测试先行](tdd/SKILL.md) | `/tdd` | `$tdd` | 先复现失败再实施，用对照和必要的变异测试验证关键保护 |
 
-**共用一份源码**。每个方法只维护一个 `SKILL.md`。Claude Code 从 `~/.claude/skills` 读取，Codex 和 Antigravity CLI（agy）共用 `~/.agents/skills`。以下命令只创建目录链接。以后在仓库根目录运行一次 `git pull --ff-only` 即可更新。
+**共用一份源码**。每个方法只维护一个 `SKILL.md`。Claude Code 从 `~/.claude/skills` 读取，Codex 和 Antigravity CLI（agy）共用 `~/.agents/skills`。在仓库根目录运行 `git pull --ff-only` 即可更新已链接的技能。
 
-**首次设置（macOS / Linux）**。已有仓库可直接进入根目录。首次克隆可用 `git clone https://github.com/Jiaze-Li/skills.git ~/src/skills`，再执行 `cd ~/src/skills`。在仓库根目录运行以下命令，遇到同名文件或链接会保留原件。
-
-```sh
-if [ -f intent/SKILL.md ] && [ -f investigate/SKILL.md ] && [ -f architect/SKILL.md ] && [ -f tdd/SKILL.md ]; then
-  for dir in "$HOME/.claude/skills" "$HOME/.agents/skills"; do
-    mkdir -p "$dir" || continue
-    for name in intent investigate architect tdd; do
-      dst="$dir/$name"
-      if [ -e "$dst" ] || [ -L "$dst" ]; then
-        printf 'Already present: %s\n' "$dst"
-      else
-        ln -s "$PWD/$name" "$dst"
-      fi
-    done
-  done
-else
-  echo "请先进入 skills 仓库根目录" >&2
-fi
-```
-
-**从旧版升级**。确认共享目录的链接指向本仓库后，若 `~/.claude/skills`、`~/.agents/skills` 或 `${CODEX_HOME:-$HOME/.codex}/skills` 下还有指向旧 `intent-driven-execution` 或重复目录的旧链接，可移除这些旧链接。保留其他文件及源码。若曾在 shell 配置中定义 `agy-method` 别名，可删除该定义，直接使用表中的命令。
+**配置引用**。本仓库只维护技能正本。使用 [MacHost 资源管理](https://github.com/Jiaze-Li/MacHost#资源管理) 的机器，在私有策略中登记仓库路径和各客户端所需的链接。先用 `skill-catalog` 预览，再运行 `skill-links` 补齐缺失的目录链接。已有独立副本或错误链接时，先核实差异和恢复方式，不覆盖。其他系统沿用各自的客户端配置，避免同时启用多个安装器。
 
 ## 新增与维护约定
 
