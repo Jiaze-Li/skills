@@ -24,7 +24,7 @@
 
 | 方法 | Claude Code 和 agy | Codex | 职责 |
 | --- | --- | --- | --- |
-| [意图执行](intent/SKILL.md) | `/intent` | `$intent` | 把多步骤开放目标写成五条约定，确认后自主推进到停止条件；改代码的部分交给 [`deliver`](https://github.com/Jiaze-Li/agent-delivery) |
+| [意图执行](intent/SKILL.md) | `/intent` | `$intent` | 把多步骤开放目标写成五条约定，确认后自主推进到停止条件；代码改动遵循所在仓库和全局交付规则 |
 | [调查](investigate/SKILL.md) | `/investigate` | `$investigate` | 只读调查，给出根因、证据和仍待验证的判断 |
 | [设计](architect/SKILL.md) | `/architect` | `$architect` | 只读比较两种结构，说明职责归属、关键取舍和验证方法 |
 | [测试先行](tdd/SKILL.md) | `/tdd` | `$tdd` | 先复现失败再实施，用对照和必要的变异测试验证关键保护 |
