@@ -27,7 +27,7 @@ If the user only asked to discuss or plan, the five lines are the result: do not
 - Old data is never deleted or rewritten. Formal data migration or cutover waits for the user's explicit word (e.g. “开始迁移”).
 - Loading a config or parameter pack never starts real instrument activity.
 - Never guess what scientific data means to get past a blocker; ask.
-- Merging & releases: follow repository rules and the `deliver` merge gate. Notify before merging into external repos, wait for the user's lab test on instrument-control changes, and release only on the user's explicit word.
+- Merging & releases: follow the active repository and global merge rules. Notify before merging into external repos, wait for the user's lab test on instrument-control changes, and release only on the user's explicit word.
 - No screen control of the user's computer when a terminal or the cloud can do it.
 
 ## Step 2: execute
@@ -36,7 +36,7 @@ Repeat: find the biggest gap to the Metric, make the smallest change that follow
 
 After two failures with the same approach, stop retrying it. Try a materially different authorized approach if the evidence supports it. If a step needs a user decision, test or permission, pause only that step. Finish independent work and batch unresolved questions.
 
-**For code changes, explicitly invoke `deliver`** when installed (agent-delivery). Pass the approved five lines to its controller. They cover necessary technical dependencies and PR splits within Constraints, without a new sign-off per PR. Derive each Draft PR’s acceptance from Metric and Feedback. Keep all reserved decisions with the user. Without `deliver`, follow the repository’s normal PR process.
+**For code changes**, follow the repository’s normal PR process. The approved five lines cover necessary technical dependencies and PR splits within Constraints, without a new sign-off per PR. Derive each Draft PR’s acceptance from Metric and Feedback. Keep all reserved decisions with the user.
 
 ## Step 3: report
 
